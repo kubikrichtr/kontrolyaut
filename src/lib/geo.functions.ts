@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 
 /** Fallback hodnota; skutečná se čte z admin nastavení (sb_settings, klíče ka_*). */
-export const BASE_PRICE = 2490;
+export const BASE_PRICE = 3790;
 
 export interface PostalLookupResult {
   ok: boolean;

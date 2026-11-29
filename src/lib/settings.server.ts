@@ -20,7 +20,7 @@ export interface GeoSettings {
 }
 
 export const GEO_DEFAULTS: GeoSettings = {
-  basePrice: 2490,
+  basePrice: 3790,
   pricePerKm: 12.5,
   coefficient: 1.25,
   freeKm: 30,

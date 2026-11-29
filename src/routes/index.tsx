@@ -12,26 +12,26 @@ import heroWorkshop from "@/assets/hero-workshop.png.asset.json";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Kontrola auta před koupí od 2 490 Kč | Praha a okolí" },
+      { title: "Kontrola auta před koupí od 3 790 Kč | Praha a okolí" },
       {
         name: "description",
         content:
-          "Nezávislý technik prověří ojeté auto před koupí v Praze a okolí. Kontrola od 2 490 Kč + doprava, report s fotografiemi a doporučením do 24 hodin.",
+          "Nezávislý technik prověří ojeté auto před koupí v Praze a okolí. Kontrola od 3 790 Kč + doprava, report s fotografiemi a doporučením do 24 hodin.",
       },
-      { property: "og:title", content: "Kontrola auta před koupí od 2 490 Kč | Praha a okolí" },
+      { property: "og:title", content: "Kontrola auta před koupí od 3 790 Kč | Praha a okolí" },
       {
         property: "og:description",
         content:
-          "Nezávislý technik prověří ojeté auto před koupí v Praze a okolí. Kontrola od 2 490 Kč + doprava, report s fotografiemi a doporučením do 24 hodin.",
+          "Nezávislý technik prověří ojeté auto před koupí v Praze a okolí. Kontrola od 3 790 Kč + doprava, report s fotografiemi a doporučením do 24 hodin.",
       },
       { property: "og:type", content: "website" },
       { property: "og:url", content: "https://kontrolyaut.cz/" },
       { property: "og:image", content: `https://kontrolyaut.cz${heroWorkshop.url}` },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:title", content: "Kontrola auta před koupí od 2 490 Kč | Praha a okolí" },
+      { name: "twitter:title", content: "Kontrola auta před koupí od 3 790 Kč | Praha a okolí" },
       {
         name: "twitter:description",
-        content: "Nezávislý technik, kontrola od 2 490 Kč + doprava a report s fotografiemi do 24 hodin. Praha a okolí.",
+        content: "Nezávislý technik, kontrola od 3 790 Kč + doprava a report s fotografiemi do 24 hodin. Praha a okolí.",
       },
       { name: "twitter:image", content: `https://kontrolyaut.cz${heroWorkshop.url}` },
     ],
