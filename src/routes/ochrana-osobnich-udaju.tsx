@@ -8,7 +8,7 @@ export const Route = createFileRoute("/ochrana-osobnich-udaju")({
       {
         name: "description",
         content:
-          "Jak zpracováváme osobní údaje na webu kontrolyaut.cz — rozsah údajů z objednávky kontroly vozu, účel zpracování, doba uchování a vaše práva dle GDPR.",
+          "Jak zpracováváme osobní údaje na webu kontrolyaut.cz — údaje z objednávky a AI analýzy inzerátu, účel zpracování, doba uchování a vaše práva dle GDPR.",
       },
       { property: "og:title", content: "Ochrana osobních údajů | KontrolyAut.cz" },
       {
@@ -25,7 +25,7 @@ export const Route = createFileRoute("/ochrana-osobnich-udaju")({
     <LegalPage
       title="Ochrana osobních údajů"
       intro="Tento dokument popisuje, jakým způsobem provozovatel webu kontrolyaut.cz zpracovává osobní údaje v souladu s nařízením GDPR."
-      updated="17. 9. 2026"
+      updated="29. 11. 2026"
       sections={[
         {
           heading: "1. Správce osobních údajů",
@@ -41,22 +41,29 @@ export const Route = createFileRoute("/ochrana-osobnich-udaju")({
             "E-mailová adresa",
             "Údaje o vozidle (značka, model, rok výroby, VIN)",
             "Místo a preferovaný termín kontroly",
+            "U AI analýzy inzerátu také technický otisk IP adresy pro ochranu proti zneužití",
           ],
         },
         {
           heading: "3. Účel zpracování",
           paragraphs: [
-            "Údaje zpracováváme za účelem zpracování objednávky kontroly vozidla před koupí, sjednání termínu a místa kontroly, přípravy zprávy o stavu vozidla a souvisejících obchodních činností.",
+            "Údaje zpracováváme za účelem zpracování objednávky kontroly vozidla před koupí, sjednání termínu a místa kontroly, přípravy zprávy o stavu vozidla a souvisejících obchodních činností. E-mail z AI analýzy inzerátu zpracováváme na základě souhlasu také pro kontaktování s nabídkou kontroly vozu.",
           ],
         },
         {
-          heading: "4. Doba uchování",
+          heading: "4. AI analýza inzerátu",
+          paragraphs: [
+            "Text vloženého inzerátu použijeme pouze k okamžitému vyhodnocení pomocí AI a neukládáme jej do databáze. Poskytovatel AI jej zpracuje v režimu bez uchovávání obsahu. Ukládáme pouze e-mail, datum, stav analýzy, míru obezřetnosti a technický otisk IP adresy pro ochranu proti zneužití.",
+          ],
+        },
+        {
+          heading: "5. Doba uchování",
           paragraphs: [
             "Osobní údaje uchováváme po dobu nezbytně nutnou k naplnění uvedeného účelu, případně po dobu vyžadovanou právními předpisy.",
           ],
         },
         {
-          heading: "5. Práva subjektu údajů",
+          heading: "6. Práva subjektu údajů",
           paragraphs: [
             "Máte právo na přístup, opravu, výmaz, omezení zpracování, přenositelnost a vznesení námitky. Tato práva můžete uplatnit na e-mailu lukas@kontrolyaut.cz.",
           ],

@@ -7,6 +7,7 @@ import { ShieldCheck, Search, FileCheck, CheckCircle2, Wrench, Gauge, Phone, Car
 
 import { carsEu, type CarsEuReview } from "@/lib/cars-eu-client";
 import { BookingSection } from "@/components/site/BookingSection";
+import { ListingAnalyzer } from "@/components/site/ListingAnalyzer";
 import heroWorkshop from "@/assets/hero-workshop.png.asset.json";
 
 export const Route = createFileRoute("/")({
@@ -71,6 +72,7 @@ function HomePage() {
       <Hero />
       <Benefits />
       <HowItWorks />
+      <ListingAnalyzer />
       <Realized />
       
       <BookingSection />

@@ -14,6 +14,36 @@ export type Database = {
   }
   public: {
     Tables: {
+      ai_listing_analyses: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          email: string
+          id: string
+          ip_hash: string
+          risk_level: string | null
+          status: string
+        }
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          email: string
+          id?: string
+          ip_hash: string
+          risk_level?: string | null
+          status?: string
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          email?: string
+          id?: string
+          ip_hash?: string
+          risk_level?: string | null
+          status?: string
+        }
+        Relationships: []
+      }
       blog_posts: {
         Row: {
           content: string
