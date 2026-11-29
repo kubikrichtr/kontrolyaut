@@ -12,26 +12,26 @@ import heroWorkshop from "@/assets/hero-workshop.png.asset.json";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Kontrola ojetého auta před koupí | Praha a ČR | KontrolyAut" },
+      { title: "Kontrola auta před koupí od 2 490 Kč | Praha a okolí" },
       {
         name: "description",
         content:
-          "Nezávislá kontrola ojetého auta před koupí v Praze a po celé ČR. Odhalíme stočený tachometr, skryté havárie i drahé závady. Protokol s fotografiemi do 24 hodin.",
+          "Nezávislý technik prověří ojeté auto před koupí v Praze a okolí. Kontrola od 2 490 Kč + doprava, report s fotografiemi a doporučením do 24 hodin.",
       },
-      { property: "og:title", content: "Kontrola ojetého auta před koupí | Praha a ČR | KontrolyAut" },
+      { property: "og:title", content: "Kontrola auta před koupí od 2 490 Kč | Praha a okolí" },
       {
         property: "og:description",
         content:
-          "Nezávislá kontrola ojetého auta před koupí v Praze a po celé ČR. Odhalíme stočený tachometr, skryté havárie i drahé závady dřív, než auto koupíte.",
+          "Nezávislý technik prověří ojeté auto před koupí v Praze a okolí. Kontrola od 2 490 Kč + doprava, report s fotografiemi a doporučením do 24 hodin.",
       },
       { property: "og:type", content: "website" },
       { property: "og:url", content: "https://kontrolyaut.cz/" },
       { property: "og:image", content: `https://kontrolyaut.cz${heroWorkshop.url}` },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:title", content: "Kontrola ojetého auta před koupí | Praha a ČR | KontrolyAut" },
+      { name: "twitter:title", content: "Kontrola auta před koupí od 2 490 Kč | Praha a okolí" },
       {
         name: "twitter:description",
-        content: "Nezávislá kontrola ojetého auta před koupí v Praze a po celé ČR. Protokol s fotografiemi do 24 hodin.",
+        content: "Nezávislý technik, kontrola od 2 490 Kč + doprava a report s fotografiemi do 24 hodin. Praha a okolí.",
       },
       { name: "twitter:image", content: `https://kontrolyaut.cz${heroWorkshop.url}` },
     ],
