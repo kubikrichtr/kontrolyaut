@@ -18,6 +18,7 @@ export const Route = createFileRoute("/duvera-a-bezpecnost")({
           "Jak zajišťujeme bezpečnost, soukromí a ochranu údajů klientů na webu kontrolyaut.cz.",
       },
       { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { property: "og:url", content: "https://kontrolyaut.cz/duvera-a-bezpecnost" },
     ],
     links: [{ rel: "canonical", href: "https://kontrolyaut.cz/duvera-a-bezpecnost" }],

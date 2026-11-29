@@ -16,6 +16,7 @@ export const Route = createFileRoute("/zasady-cookies")({
         content: "Jaké cookies web kontrolyaut.cz používá a jak spravovat souhlas.",
       },
       { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { property: "og:url", content: "https://kontrolyaut.cz/zasady-cookies" },
     ],
     links: [{ rel: "canonical", href: "https://kontrolyaut.cz/zasady-cookies" }],

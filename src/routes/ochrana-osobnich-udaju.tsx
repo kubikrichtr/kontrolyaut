@@ -17,6 +17,7 @@ export const Route = createFileRoute("/ochrana-osobnich-udaju")({
           "Jak zpracováváme osobní údaje na webu kontrolyaut.cz v souladu s nařízením GDPR.",
       },
       { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { property: "og:url", content: "https://kontrolyaut.cz/ochrana-osobnich-udaju" },
     ],
     links: [{ rel: "canonical", href: "https://kontrolyaut.cz/ochrana-osobnich-udaju" }],

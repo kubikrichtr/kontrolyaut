@@ -17,6 +17,7 @@ export const Route = createFileRoute("/obchodni-podminky")({
           "Obchodní podmínky služby nezávislé kontroly ojetých vozů před koupí na kontrolyaut.cz.",
       },
       { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { property: "og:url", content: "https://kontrolyaut.cz/obchodni-podminky" },
     ],
     links: [{ rel: "canonical", href: "https://kontrolyaut.cz/obchodni-podminky" }],

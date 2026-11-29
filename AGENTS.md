@@ -11,3 +11,4 @@
 
 ## Architecture
 - AI listing analysis uses `@lovable.dev/ai-gateway` only inside a server function; the browser calls the app function so provider credentials and prompts never enter the client bundle.
+- Listing URL imports run inside the existing email/consent-gated analysis function; allowlist marketplace HTTPS hosts on every redirect and bound fetch duration/body size to prevent SSRF and unbounded requests. Parse HTML and vehicle JSON-LD with linkedom server-side, never store imported text or URLs, and fall back to manual text for blocked pages.

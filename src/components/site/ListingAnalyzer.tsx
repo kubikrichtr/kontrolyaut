@@ -8,6 +8,8 @@ import {
   FileSearch,
   HelpCircle,
   Loader2,
+  Link2,
+  AlignLeft,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -40,6 +42,8 @@ export function ListingAnalyzer() {
   const runAnalysis = useServerFn(analyzeListing);
   const [email, setEmail] = useState("");
   const [listingText, setListingText] = useState("");
+  const [listingUrl, setListingUrl] = useState("");
+  const [inputMode, setInputMode] = useState<"text" | "url">("text");
   const [consent, setConsent] = useState(false);
   const [analysis, setAnalysis] = useState<ListingAnalysisResult | null>(null);
   const [error, setError] = useState("");
@@ -50,7 +54,7 @@ export function ListingAnalyzer() {
     setError("");
     setAnalysis(null);
 
-    const parsed = listingAnalysisInputSchema.safeParse({ email, listingText, consent });
+    const parsed = listingAnalysisInputSchema.safeParse({ email, listingText: inputMode === "text" ? listingText : "", listingUrl: inputMode === "url" ? listingUrl : "", consent });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "Zkontrolujte prosím vyplněné údaje.");
       return;
@@ -59,6 +63,10 @@ export function ListingAnalyzer() {
     setIsPending(true);
     try {
       const response = await runAnalysis({ data: parsed.data });
+      if (response.listingText) {
+        setListingText(response.listingText);
+        if (inputMode === "url") setInputMode("text");
+      }
       if (!response.ok) {
         setError(response.error);
         return;
@@ -74,6 +82,8 @@ export function ListingAnalyzer() {
   const clear = () => {
     setEmail("");
     setListingText("");
+    setListingUrl("");
+    setInputMode("text");
     setConsent(false);
     setAnalysis(null);
     setError("");
@@ -98,18 +108,35 @@ export function ListingAnalyzer() {
           </span>
           <h2 className="mt-5 text-3xl font-bold md:text-4xl">Odhalte varovné signály ještě před prohlídkou</h2>
           <p className="mt-4 leading-relaxed text-muted-foreground">
-            Vložte text inzerátu. AI najdete nejasnosti, chybějící údaje a připraví konkrétní otázky, na které se prodávajícího zeptat.
+            Vložte text nebo odkaz na inzerát. AI najde nejasnosti, chybějící údaje a připraví konkrétní otázky pro prodávajícího.
           </p>
         </div>
 
         <div className="mx-auto mt-10 max-w-4xl rounded-3xl border border-border bg-card p-5 shadow-xl shadow-primary/5 sm:p-8">
           <form onSubmit={handleSubmit} noValidate aria-busy={isPending} className="space-y-6">
+            <div className="flex gap-1 rounded-lg border border-border bg-muted p-1" role="group" aria-label="Způsob zadání inzerátu">
+              <Button type="button" variant={inputMode === "text" ? "default" : "ghost"} className="min-w-0 flex-1 gap-1 px-2 text-xs sm:gap-2 sm:text-sm" aria-pressed={inputMode === "text"} disabled={isPending} onClick={() => { setInputMode("text"); setError(""); setAnalysis(null); }}>
+                <AlignLeft className="h-4 w-4" /> Text inzerátu
+              </Button>
+              <Button type="button" variant={inputMode === "url" ? "default" : "ghost"} className="min-w-0 flex-1 gap-1 px-2 text-xs sm:gap-2 sm:text-sm" aria-pressed={inputMode === "url"} disabled={isPending} onClick={() => { setInputMode("url"); setError(""); setAnalysis(null); }}>
+                <Link2 className="h-4 w-4" /> Odkaz na inzerát
+              </Button>
+            </div>
+            {inputMode === "url" && (
+              <div>
+                <Label htmlFor="listing-url">Odkaz na inzerát</Label>
+                <Input id="listing-url" type="url" value={listingUrl} onChange={(event) => setListingUrl(event.target.value)} disabled={isPending} maxLength={2048} placeholder="https://auto.bazos.cz/inzerat/…" className="mt-2 h-12 bg-background text-base sm:text-sm" aria-describedby="listing-url-help" />
+                <p id="listing-url-help" className="mt-2 text-xs leading-relaxed text-muted-foreground">Sauto, Bazoš, TipCars, Sbazar, CARS-EU, Auto ESA, AAA Auto, mobile.de a AutoScout24. U blokovaných stránek vložte text ručně.</p>
+              </div>
+            )}
+            {inputMode === "text" && (
             <div>
               <div className="mb-2 flex items-center justify-between gap-3">
                 <Label htmlFor="listing-text">Text inzerátu</Label>
-                <button
+                <Button
                   type="button"
-                  className="text-sm font-medium text-primary hover:underline disabled:opacity-50"
+                  variant="link"
+                  className="h-auto whitespace-normal p-0 text-right text-sm"
                   disabled={isPending}
                   onClick={() => {
                     setListingText(SAMPLE_LISTING);
@@ -118,7 +145,7 @@ export function ListingAnalyzer() {
                   }}
                 >
                   Vložit ukázkový inzerát
-                </button>
+                </Button>
               </div>
               <Textarea
                 id="listing-text"
@@ -135,6 +162,7 @@ export function ListingAnalyzer() {
                 <span className="shrink-0">{listingText.length.toLocaleString("cs-CZ")} / {LISTING_TEXT_MAX.toLocaleString("cs-CZ")}</span>
               </div>
             </div>
+            )}
 
             <div>
               <Label htmlFor="analysis-email">Váš e-mail</Label>
@@ -176,12 +204,12 @@ export function ListingAnalyzer() {
             <div className="flex flex-col gap-3 sm:flex-row">
               <Button type="submit" size="lg" disabled={isPending} className="h-13 flex-1 rounded-full text-base font-semibold">
                 {isPending ? (
-                  <><Loader2 className="h-5 w-5 animate-spin" /> Analyzuji inzerát…</>
+                  <><Loader2 className="h-5 w-5 animate-spin" /> {inputMode === "url" ? "Načítám a analyzuji inzerát…" : "Analyzuji inzerát…"}</>
                 ) : (
-                  <><FileSearch className="h-5 w-5" /> Zdarma analyzovat inzerát</>
+                  <><FileSearch className="h-5 w-5" /> {inputMode === "url" ? "Načíst a analyzovat zdarma" : "Zdarma analyzovat inzerát"}</>
                 )}
               </Button>
-              {(listingText || email || analysis) && !isPending && (
+              {(listingText || listingUrl || email || analysis) && !isPending && (
                 <Button type="button" variant="outline" size="lg" onClick={clear} className="h-13 rounded-full">
                   <Trash2 className="h-4 w-4" /> Vymazat
                 </Button>

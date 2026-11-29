@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { listingUrlSchema } from "./listing-import";
 
 export const LISTING_TEXT_MIN = 80;
 export const LISTING_TEXT_MAX = 12_000;
@@ -26,10 +27,14 @@ export const listingAnalysisInputSchema = z.object({
     .pipe(
       z
         .string()
-        .min(LISTING_TEXT_MIN, `Vložte alespoň ${LISTING_TEXT_MIN} znaků z inzerátu.`)
         .max(LISTING_TEXT_MAX, `Inzerát může mít nejvýše ${LISTING_TEXT_MAX} znaků.`),
     ),
+  listingUrl: z.union([z.literal(""), listingUrlSchema]).optional().default(""),
   consent: z.boolean().refine((value) => value, "Pro spuštění analýzy je potřeba souhlas."),
+}).superRefine((data, context) => {
+  if (!data.listingUrl && data.listingText.length < LISTING_TEXT_MIN) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["listingText"], message: `Vložte alespoň ${LISTING_TEXT_MIN} znaků z inzerátu nebo odkaz na inzerát.` });
+  }
 });
 
 export const listingAnalysisResultSchema = z
