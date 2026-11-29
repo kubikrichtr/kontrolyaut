@@ -59,11 +59,11 @@ export function parseListingHtml(html: string): string {
   return text;
 }
 
-export async function fetchListingText(inputUrl: string): Promise<string> {
+async function fetchListingBody(inputUrl: string, format: "html" | "json"): Promise<string> {
   let url = normalizeListingUrl(inputUrl);
   const signal = AbortSignal.timeout(20_000);
   for (let redirects = 0; redirects <= 4; redirects++) {
-    const response = await fetch(url, { redirect: "manual", signal, headers: { Accept: "text/html,application/xhtml+xml", "Accept-Language": "cs-CZ,cs;q=0.9,en;q=0.5" } });
+    const response = await fetch(url, { redirect: "manual", signal, headers: { Accept: format === "json" ? "application/json" : "text/html,application/xhtml+xml", "Accept-Language": "cs-CZ,cs;q=0.9,en;q=0.5" } });
     if (response.status >= 300 && response.status < 400) {
       await response.body?.cancel();
       const location = response.headers.get("location");
@@ -71,7 +71,8 @@ export async function fetchListingText(inputUrl: string): Promise<string> {
       url = normalizeListingUrl(new URL(location, url).href);
       continue;
     }
-    if (!response.ok || !/text\/html|application\/xhtml\+xml/i.test(response.headers.get("content-type") ?? "")) {
+    const contentType = response.headers.get("content-type") ?? "";
+    if (!response.ok || !(format === "json" ? /application\/json/i : /text\/html|application\/xhtml\+xml/i).test(contentType)) {
       await response.body?.cancel();
       throw new ListingImportError(FAILURE_MESSAGE);
     }
@@ -90,7 +91,48 @@ export async function fetchListingText(inputUrl: string): Promise<string> {
       }
       html += decoder.decode();
     } finally { await reader.cancel(); }
-    return parseListingHtml(html);
+    return html;
   }
   throw new ListingImportError(FAILURE_MESSAGE);
+}
+
+export function parseSautoItem(payload: unknown, expectedId: string): string {
+  if (!payload || typeof payload !== "object" || !("result" in payload)) throw new ListingImportError(FAILURE_MESSAGE);
+  const item = payload.result;
+  if (!item || typeof item !== "object" || Array.isArray(item)) throw new ListingImportError(FAILURE_MESSAGE);
+  const record = item as Record<string, unknown>;
+  if (String(record["id"]) !== expectedId || record["status"] !== "active" || !scalar(record["name"])) throw new ListingImportError(FAILURE_MESSAGE);
+  const lines: string[] = [];
+  const fields = {
+    name: "Vůz", description: "Popis prodejce", manufacturer_cb: "Značka", model_cb: "Model",
+    price: "Cena včetně DPH (Kč)", price_without_vat: "Cena bez DPH (Kč)", price_note: "Poznámka k ceně",
+    tachometer: "Nájezd (km)", manufacturing_date: "Datum výroby", in_operation_date: "V provozu od",
+    vin: "VIN", condition_cb: "Stav", country_of_origin_cb: "Země původu", stk_date: "STK",
+    fuel_cb: "Palivo", engine_volume: "Objem motoru (ccm)", engine_power: "Výkon (kW)",
+    gearbox_cb: "Převodovka", drive_cb: "Pohon", vehicle_body_cb: "Karoserie", color_cb: "Barva",
+    doors: "Počet dveří", capacity: "Počet míst",
+  };
+  for (const [key, label] of Object.entries(fields)) {
+    const raw = record[key];
+    // Keep the full seller description, rather than scalar's metadata truncation.
+    const value = key === "description" && typeof raw === "string" ? raw : scalar(raw);
+    if (value) lines.push(`${label}: ${value}`);
+  }
+  const text = normalizeListingText(lines.join("\n"));
+  if (text.length < LISTING_TEXT_MIN || text.length > LISTING_TEXT_MAX) throw new ListingImportError(FAILURE_MESSAGE);
+  return text;
+}
+
+export async function fetchListingText(inputUrl: string): Promise<string> {
+  const url = new URL(normalizeListingUrl(inputUrl));
+  if (url.hostname === "sauto.cz" || url.hostname.endsWith(".sauto.cz")) {
+    const match = /^\/osobni\/detail\/[^/]+\/[^/]+\/(\d+)\/?$/.exec(url.pathname);
+    const id = match?.[1];
+    if (!id) throw new ListingImportError("Vložte prosím přímo odkaz na detail osobního vozu na Sauto.");
+    const body = await fetchListingBody(`https://www.sauto.cz/api/v1/items/${id}`, "json");
+    let payload: unknown;
+    try { payload = JSON.parse(body); } catch { throw new ListingImportError(FAILURE_MESSAGE); }
+    return parseSautoItem(payload, id);
+  }
+  return parseListingHtml(await fetchListingBody(url.href, "html"));
 }

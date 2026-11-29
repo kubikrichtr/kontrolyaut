@@ -10,6 +10,10 @@ export function normalizeListingUrl(value: string): string {
     throw new Error("Vložte HTTPS odkaz na inzerát ze Sauto, Bazoše, TipCars, Sbazar, CARS-EU, Auto ESA, AAA Auto, mobile.de nebo AutoScout24.");
   }
   url.hash = "";
+  // A sentence-ending dot is not part of Sauto's numeric listing ID.
+  if (host === "sauto.cz" || host.endsWith(".sauto.cz")) {
+    url.pathname = url.pathname.replace(/(\/detail\/[^/]+\/[^/]+\/\d+)\.$/, "$1");
+  }
   return url.href;
 }
 
