@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "events": {
+    "project.ai_listing_analysis_completed": {
+      "event_schema_version": 1,
+      "description": "An AI listing analysis successfully returned and its result was shown to the visitor.",
+      "privacy": {
+        "contains_pii": false,
+        "purpose": "product_analytics"
+      },
+      "properties_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "input_mode": {
+            "enum": [
+              "text",
+              "url"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "input_mode"
+        ],
+        "type": "object"
+      }
+    }
+  }
+}

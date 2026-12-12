@@ -72,6 +72,7 @@ export function ListingAnalyzer() {
         return;
       }
       setAnalysis(response.analysis);
+      window.__lovableEvents?.track?.("project.ai_listing_analysis_completed", { input_mode: inputMode });
     } catch {
       setError("AI analýzu se nepodařilo dokončit. Váš text zůstal ve formuláři; zkuste to prosím později.");
     } finally {
