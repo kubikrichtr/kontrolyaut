@@ -1,7 +1,7 @@
 # Roadmap
 
 - [x] Změřit úspěšné AI kontroly bez osobních údajů a ověřit odeslání události.
-- [ ] Publikovat aktuální web s načítáním inzerátů a měřením.
+- [x] Zadat publikování aktuálního webu s načítáním inzerátů a měřením (nasazení naplánováno).
 
 - [x] Opravit a ověřit načtení inzerátu Sauto 211456803 přes veřejné údaje bez přihlášení.
 
