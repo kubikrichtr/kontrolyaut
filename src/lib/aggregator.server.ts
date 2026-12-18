@@ -10,7 +10,7 @@ const PAGES_PER_TARGET = 2;
 const RECHECKS_PER_RUN = 24;
 const RECHECK_AFTER_HOURS = 20;
 const MAX_HTML_BYTES = 2_000_000;
-const DEFAULT_SOURCES = ["https://auto.bazos.cz/"];
+const DEFAULT_SOURCES = ["https://auto.bazos.cz/", "https://www.sauto.cz/"];
 const SETTINGS_KEY = "aggregator_sources";
 
 type Db = SupabaseClient<Database>;
@@ -36,9 +36,9 @@ export type ParsedListing = {
 
 const clean = (value: string | null | undefined) => (value ?? "").replace(/\s+/g, " ").trim();
 
-export function sourceKind(url: string): "bazos" | "unsupported" {
+export function sourceKind(url: string): "bazos" | "sauto" | "unsupported" {
   const host = new URL(url).hostname;
-  return host === "auto.bazos.cz" ? "bazos" : "unsupported";
+  return host === "auto.bazos.cz" ? "bazos" : ["sauto.cz", "www.sauto.cz"].includes(host) ? "sauto" : "unsupported";
 }
 
 /** Splits the admin-entered list into valid HTTPS addresses; anything else is dropped. */
@@ -105,9 +105,85 @@ export function parseBazosListings(html: string, pageUrl: string, brand: string 
   return rows;
 }
 
-async function fetchSourcePage(url: string, host: string): Promise<string> {
+const object = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+const text = (value: unknown) => typeof value === "string" ? clean(value) : "";
+const cb = (value: unknown) => text(object(value)["name"]);
+const integer = (value: unknown, min: number, max: number): number | null => typeof value === "number" && Number.isInteger(value) && value >= min && value <= max ? value : null;
+const isoDate = (value: unknown): string | null => {
+  const date = text(value).slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) ? date : null;
+};
+
+/** Public search JSON only: select car facts, never seller profiles or contact fields. */
+export function parseSautoListings(payload: unknown, currentYear: number): { rows: ParsedListing[]; total: number } {
+  const data = object(payload);
+  const total = integer(object(data["pagination"])["total"], 0, 10_000_000);
+  if (!Array.isArray(data["results"]) || total === null || (data["status_code"] !== undefined && data["status_code"] !== 200)) throw new Error("Invalid Sauto search response");
+  const rows: ParsedListing[] = [];
+  for (const raw of data["results"]) {
+    const item = object(raw);
+    const id = integer(item["id"], 1, Number.MAX_SAFE_INTEGER);
+    const title = text(item["name"]).slice(0, 200);
+    const category = object(item["category"]);
+    if (!id || !title || category["id"] !== 838 || (item["deal_type"] !== undefined && item["deal_type"] !== "sale") || (item["status"] !== undefined && item["status"] !== "active")) continue;
+    const manufacturer = object(item["manufacturer_cb"]);
+    const model = object(item["model_cb"]);
+    const brandSlug = text(manufacturer["seo_name"]);
+    const modelSlug = text(model["seo_name"]);
+    if (!/^[a-z0-9-]+$/.test(brandSlug) || !/^[a-z0-9-]+$/.test(modelSlug)) continue;
+    const brand = cb(manufacturer) || null;
+    const snippet = text(item["additional_model_name"]).slice(0, 600);
+    const facts = extractVehicleFacts(brand, title, snippet, currentYear);
+    const production = isoDate(item["manufacturing_date"]) ?? isoDate(item["in_operation_date"]);
+    const year = production ? integer(Number(production.slice(0, 4)), 1900, currentYear) : null;
+    const fuelName = cb(item["fuel_cb"]).toLowerCase();
+    const fuel = /hybrid/.test(fuelName) ? "hybrid" : /elektro/.test(fuelName) ? "elektro" : /lpg|cng/.test(fuelName) ? "plyn" : /nafta|diesel/.test(fuelName) ? "diesel" : /benz/.test(fuelName) ? "benzín" : facts.fuel;
+    const gearbox = cb(item["gearbox_cb"]).toLowerCase();
+    const transmission = /automat/.test(gearbox) ? "automat" : /manu/.test(gearbox) ? "manuál" : facts.transmission;
+    const locality = object(item["locality"]);
+    const firstImage = Array.isArray(item["images"]) ? object(item["images"][0]) : {};
+    const image = text(firstImage["url"]);
+    let imageUrl: string | null = null;
+    try {
+      const url = new URL(image.startsWith("//") ? `https:${image}` : image);
+      if (url.protocol === "https:" && !url.username && !url.password && !url.port && /(?:^|\.)sdn\.cz$/.test(url.hostname)) {
+        // The untransformed originals are private; use Sauto's public thumbnail format.
+        url.search = "?fl=exf|res,360,270,3|jpg,80,,1";
+        imageUrl = url.href;
+      }
+    } catch { /* Missing or untrusted image. */ }
+    rows.push({
+      external_id: String(id), url: `https://www.sauto.cz/osobni/detail/${brandSlug}/${modelSlug}/${id}`,
+      title, snippet, brand, model: cb(model).slice(0, 40) || facts.model, year,
+      mileage_km: integer(item["tachometer"], 0, 2_000_000), fuel, transmission,
+      power_kw: integer(item["engine_power"], 1, 2_000) ?? facts.power_kw,
+      price_czk: item["price_by_agreement"] === true ? null : integer(item["price"], 5_000, 50_000_000),
+      image_url: imageUrl, locality: (text(locality["municipality"]) || text(locality["district"])).slice(0, 80) || null,
+      postal_code: text(locality["zip"]).slice(0, 10) || null, posted_on: isoDate(item["create_date"]),
+    });
+  }
+  return { rows, total };
+}
+
+/** Two fresh pages plus four rotating pages; a failed background page never advances the cursor past it. */
+export function sautoPageOffsets(cursor: number): number[] {
+  const start = Math.max(80, Math.floor(cursor / 40) * 40);
+  return [0, 40, start, start + 40, start + 80, start + 120];
+}
+
+export function nextSautoOffset(cursor: number, pages: Array<{ total: number } | null>): number {
+  let next = Math.max(80, Math.floor(cursor / 40) * 40);
+  const total = pages.find((page) => page !== null)?.total;
+  for (const page of pages.slice(2)) {
+    if (!page) break;
+    next += 40;
+  }
+  return total !== undefined && next >= total ? 80 : next;
+}
+
+async function fetchSourcePage(url: string, host: string, json = false): Promise<string> {
   if (new URL(url).hostname !== host || !url.startsWith("https://")) throw new Error("Unexpected address");
-  const response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(15_000), headers: { Accept: "text/html", "Accept-Language": "cs-CZ,cs;q=0.9", "User-Agent": "Mozilla/5.0 (compatible; kontrolyaut.cz srovnavac)" } });
+  const response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(15_000), headers: { Accept: json ? "application/json" : "text/html", "Accept-Language": "cs-CZ,cs;q=0.9", "User-Agent": "Mozilla/5.0 (compatible; kontrolyaut.cz srovnavac)" } });
   if (!response.ok || !response.body) {
     await response.body?.cancel();
     throw new Error(`Source answered ${response.status}`);
@@ -129,10 +205,12 @@ async function fetchSourcePage(url: string, host: string): Promise<string> {
 }
 
 /** true = still published, false = withdrawn, null = could not tell. */
-async function isListingPublished(url: string, host: string): Promise<boolean | null> {
+export async function isListingPublished(url: string, host: string): Promise<boolean | null> {
   try {
     if (new URL(url).hostname !== host) return null;
-    const response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(10_000), headers: { Accept: "text/html", "User-Agent": "Mozilla/5.0 (compatible; kontrolyaut.cz srovnavac)" } });
+    const id = /\/(\d+)$/.exec(new URL(url).pathname)?.[1];
+    const checkUrl = sourceKind(url) === "sauto" && id ? `https://${host}/api/v1/items/${id}` : url;
+    const response = await fetch(checkUrl, { redirect: "manual", signal: AbortSignal.timeout(10_000), headers: { Accept: "text/html", "User-Agent": "Mozilla/5.0 (compatible; kontrolyaut.cz srovnavac)" } });
     await response.body?.cancel();
     if (response.status === 410 || response.status === 404) return false;
     return response.status === 200 ? true : null;
@@ -162,11 +240,11 @@ function fail(step: string, error: { message: string } | null): void {
 export async function runAggregator(db: Db): Promise<{ source: string | null; status: string }> {
   const urls = await readConfiguredSources();
   const upsert = await db.from("aggregator_sources").upsert(
-    urls.map((url) => ({ url, name: sourceKind(url) === "bazos" ? "Bazoš" : new URL(url).hostname.replace(/^www\./, ""), kind: sourceKind(url), active: true })),
+    urls.map((url) => ({ url, name: sourceKind(url) === "bazos" ? "Bazoš" : sourceKind(url) === "sauto" ? "Sauto" : new URL(url).hostname.replace(/^www\./, ""), kind: sourceKind(url), active: true })),
     { onConflict: "url" },
   );
   fail("sources upsert", upsert.error);
-  const all = await db.from("aggregator_sources").select("id, url, kind, active, last_run_at").order("last_run_at", { ascending: true, nullsFirst: true });
+  const all = await db.from("aggregator_sources").select("id, url, kind, active, last_run_at, crawl_offset").order("last_run_at", { ascending: true, nullsFirst: true });
   fail("sources read", all.error);
   const removed = (all.data ?? []).filter((row) => row.active && !urls.includes(row.url)).map((row) => row.id);
   if (removed.length) fail("sources deactivate", (await db.from("aggregator_sources").update({ active: false }).in("id", removed)).error);
@@ -177,36 +255,53 @@ export async function runAggregator(db: Db): Promise<{ source: string | null; st
     fail("source status", (await db.from("aggregator_sources").update({ last_run_at: new Date().toISOString(), last_status: status }).eq("id", source.id)).error);
     return { source: source.url, status };
   };
-  if (source.kind !== "bazos") return finish("Tento web zatím neumíme načítat");
+  if (!["bazos", "sauto"].includes(source.kind)) return finish("Tento web zatím neumíme načítat");
 
   try {
     const host = new URL(source.url).hostname;
     const currentYear = new Date().getUTCFullYear();
-    let targets = await db.from("aggregator_targets").select("id, url, brand").eq("source_id", source.id).order("last_crawled_at", { ascending: true, nullsFirst: true }).limit(TARGETS_PER_RUN);
-    fail("targets read", targets.error);
-    if (!targets.data?.length) {
-      const html = await fetchSourcePage(source.url, host);
-      const found = new URL(source.url).pathname === "/"
-        ? parseBazosCategories(html, source.url)
-        : [{ url: source.url, brand: clean(parseHTML(html).document.querySelector("h1.nadpiskategorie")?.textContent) || null }];
-      if (!found.length) return finish("Na adrese nebyly nalezeny rubriky s vozy");
-      fail("targets insert", (await db.from("aggregator_targets").upsert(found.map((target) => ({ ...target, source_id: source.id })), { onConflict: "url" })).error);
-      targets = await db.from("aggregator_targets").select("id, url, brand").eq("source_id", source.id).order("last_crawled_at", { ascending: true, nullsFirst: true }).limit(TARGETS_PER_RUN);
-      fail("targets read", targets.error);
-    }
-
-    const pages = (targets.data ?? []).flatMap((target) => Array.from({ length: PAGES_PER_TARGET }, (_, index) => ({ target, url: index ? `${target.url}${index * 40}/` : target.url })));
-    const parsed = await Promise.all(pages.map(async ({ target, url }) => {
-      try { return parseBazosListings(await fetchSourcePage(url, host), url, target.brand, currentYear); }
-      catch (error) { console.error("aggregator page failed", url, error); return null; }
-    }));
     const rows = new Map<string, ParsedListing>();
-    for (const row of parsed.flatMap((page) => page ?? [])) rows.set(row.external_id, row);
-    if (parsed.every((page) => page === null)) return finish("Zdroj neodpověděl, zkusíme to při dalším běhu");
+    let nextOffset: number | null = null;
+    let crawledTargets: string[] = [];
+    if (source.kind === "sauto") {
+      const offsets = sautoPageOffsets(source.crawl_offset);
+      const pages = await Promise.all(offsets.map(async (offset) => {
+        const url = `https://${host}/api/v1/items/search?category_id=838&limit=40&offset=${offset}&sort=-create_date`;
+        try { return parseSautoListings(JSON.parse(await fetchSourcePage(url, host, true)), currentYear); }
+        catch (error) { console.error("aggregator Sauto page failed", offset, error); return null; }
+      }));
+      if (pages.every((page) => page === null)) return finish("Zdroj neodpověděl, zkusíme to při dalším běhu");
+      for (const row of pages.flatMap((page) => page?.rows ?? [])) rows.set(row.external_id, row);
+      if (!rows.size && pages.some((page) => page && page.total > 0)) return finish("Výpis Sauto neobsahuje rozpoznané vozy, ověřte zdroj");
+      nextOffset = nextSautoOffset(source.crawl_offset, pages);
+    } else {
+      let targets = await db.from("aggregator_targets").select("id, url, brand").eq("source_id", source.id).order("last_crawled_at", { ascending: true, nullsFirst: true }).limit(TARGETS_PER_RUN);
+      fail("targets read", targets.error);
+      if (!targets.data?.length) {
+        const html = await fetchSourcePage(source.url, host);
+        const found = new URL(source.url).pathname === "/"
+          ? parseBazosCategories(html, source.url)
+          : [{ url: source.url, brand: clean(parseHTML(html).document.querySelector("h1.nadpiskategorie")?.textContent) || null }];
+        if (!found.length) return finish("Na adrese nebyly nalezeny rubriky s vozy");
+        fail("targets insert", (await db.from("aggregator_targets").upsert(found.map((target) => ({ ...target, source_id: source.id })), { onConflict: "url" })).error);
+        targets = await db.from("aggregator_targets").select("id, url, brand").eq("source_id", source.id).order("last_crawled_at", { ascending: true, nullsFirst: true }).limit(TARGETS_PER_RUN);
+        fail("targets read", targets.error);
+      }
+
+      const pages = (targets.data ?? []).flatMap((target) => Array.from({ length: PAGES_PER_TARGET }, (_, index) => ({ target, url: index ? `${target.url}${index * 40}/` : target.url })));
+      const parsed = await Promise.all(pages.map(async ({ target, url }) => {
+        try { return parseBazosListings(await fetchSourcePage(url, host), url, target.brand, currentYear); }
+        catch (error) { console.error("aggregator page failed", url, error); return null; }
+      }));
+      for (const row of parsed.flatMap((page) => page ?? [])) rows.set(row.external_id, row);
+      if (parsed.every((page) => page === null)) return finish("Zdroj neodpověděl, zkusíme to při dalším běhu");
+      crawledTargets = (targets.data ?? []).map((target) => target.id);
+    }
 
     const ingest = await db.rpc("aggregator_ingest", { p_source_id: source.id, p_rows: [...rows.values()] });
     fail("ingest", ingest.error);
-    fail("targets update", (await db.from("aggregator_targets").update({ last_crawled_at: new Date().toISOString() }).in("id", (targets.data ?? []).map((target) => target.id))).error);
+    if (crawledTargets.length) fail("targets update", (await db.from("aggregator_targets").update({ last_crawled_at: new Date().toISOString() }).in("id", crawledTargets)).error);
+    if (nextOffset !== null) fail("source cursor", (await db.from("aggregator_sources").update({ crawl_offset: nextOffset }).eq("id", source.id)).error);
 
     const due = await db.from("aggregator_listings").select("id, url").eq("source_id", source.id).eq("status", "active")
       .lt("last_checked_at", new Date(Date.now() - RECHECK_AFTER_HOURS * 3_600_000).toISOString()).order("last_checked_at", { ascending: true }).limit(RECHECKS_PER_RUN);

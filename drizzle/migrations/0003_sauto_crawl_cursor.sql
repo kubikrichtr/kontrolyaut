@@ -1,0 +1,1 @@
+ALTER TABLE public.aggregator_sources ADD COLUMN crawl_offset integer NOT NULL DEFAULT 0 CHECK (crawl_offset >= 0);

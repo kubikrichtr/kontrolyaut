@@ -137,6 +137,7 @@ export type Database = {
       aggregator_sources: {
         Row: {
           active: boolean
+          crawl_offset: number
           created_at: string
           id: string
           kind: string
@@ -148,6 +149,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           active?: boolean
+          crawl_offset?: number
           created_at?: string
           id?: string
           kind?: string
@@ -158,6 +160,7 @@ export type Database = {
         }
         Update: {
           active?: boolean
+          crawl_offset?: number
           created_at?: string
           id?: string
           kind?: string

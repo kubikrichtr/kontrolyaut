@@ -1,6 +1,63 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { daysOnMarket, extractVehicleFacts, formatDays, parsePriceCzk } from "./aggregator";
-import { parseBazosCategories, parseBazosListings, parseSourceList, sourceKind } from "./aggregator.server";
+import { isListingPublished, nextSautoOffset, parseBazosCategories, parseBazosListings, parseSautoListings, parseSourceList, sautoPageOffsets, sourceKind } from "./aggregator.server";
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("agregátor – Sauto", () => {
+  const item = {
+    id: 211456803, name: "Mercedes-Benz Třídy S, S400D", category: { id: 838 }, deal_type: "sale",
+    manufacturer_cb: { name: "Mercedes-Benz", seo_name: "mercedes-benz" },
+    model_cb: { name: "Třídy S", seo_name: "tridy-s" }, additional_model_name: "S400D 4x4 long",
+    manufacturing_date: "2023-06-01", tachometer: 44500, price: 2420000,
+    fuel_cb: { name: "Nafta" }, gearbox_cb: { name: "Automatická" }, engine_power: 243,
+    create_date: "2026-12-01T10:00:00", locality: { municipality: "Praha", zip: "15800", street: "Soukromá ulice" },
+    images: [{ url: "//d19-a.sdn.cz/car.jpg" }], seller: { name: "Josef Prodejce", phone: "123456789" },
+  };
+  const payload = (items: unknown[]) => ({ results: items, pagination: { total: items.length }, status_code: 200 });
+
+  it("pozná druhý zdroj a načte parametry i cenu bez údajů prodávajícího", () => {
+    expect(sourceKind("https://www.sauto.cz/")).toBe("sauto");
+    expect(sourceKind("https://sauto.cz/")).toBe("sauto");
+    expect(sourceKind("https://www.sauto.cz.evil.test/")).toBe("unsupported");
+    const result = parseSautoListings(payload([item]), 2026);
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]).toMatchObject({ external_id: "211456803", url: "https://www.sauto.cz/osobni/detail/mercedes-benz/tridy-s/211456803", year: 2023, mileage_km: 44500, price_czk: 2420000, fuel: "diesel", transmission: "automat", power_kw: 243, locality: "Praha", posted_on: "2026-12-01", image_url: "https://d19-a.sdn.cz/car.jpg?fl=exf|res,360,270,3|jpg,80,,1" });
+    expect(JSON.stringify(result)).not.toMatch(/Josef|123456789|Soukromá/);
+  });
+
+  it("nepřijme jiné kategorie, neaktivní vozy ani neplatné odpovědi", () => {
+    expect(parseSautoListings(payload([{ ...item, category: { id: 999 } }, { ...item, status: "inactive" }]), 2026).rows).toHaveLength(0);
+    expect(() => parseSautoListings({ status_code: 401 }, 2026)).toThrow();
+    const row = parseSautoListings(payload([{ ...item, price_by_agreement: true, images: [{ url: "https://evil.test/photo" }] }]), 2026).rows[0];
+    expect(row?.price_czk).toBeNull();
+    expect(row?.image_url).toBeNull();
+  });
+
+  it("obnovuje nové inzeráty a pokračuje staršími bez přeskočení neúspěšné stránky", () => {
+    expect(sautoPageOffsets(0)).toEqual([0, 40, 80, 120, 160, 200]);
+    const page = { total: 1000 };
+    expect(nextSautoOffset(0, [page, page, page, page, page, page])).toBe(240);
+    expect(sautoPageOffsets(240)).toEqual([0, 40, 240, 280, 320, 360]);
+    expect(nextSautoOffset(240, [page, page, page, null, page, page])).toBe(280);
+    expect(nextSautoOffset(240, [page, page, null, null, null, null])).toBe(240);
+    expect(nextSautoOffset(960, [page, page, page, page, page, page])).toBe(80);
+  });
+
+  it("ověřuje Sauto přes detail API a neoznačí chybu ani přesměrování jako prodej", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 404 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const url = "https://www.sauto.cz/osobni/detail/mercedes-benz/tridy-s/211456803";
+    expect(await isListingPublished(url, "www.sauto.cz")).toBe(false);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://www.sauto.cz/api/v1/items/211456803");
+    for (const status of [410, 200, 302, 403, 500]) {
+      fetchMock.mockResolvedValueOnce(new Response(null, { status }));
+      expect(await isListingPublished(url, "www.sauto.cz")).toBe(status === 410 ? false : status === 200 ? true : null);
+    }
+    fetchMock.mockRejectedValueOnce(new Error("Network"));
+    expect(await isListingPublished(url, "www.sauto.cz")).toBeNull();
+  });
+});
 
 const card = (id: string, title: string, popis: string, price: string) => `<div class="inzeraty inzeratyflex">
 <div class="inzeratynadpis"><a href="/inzerat/${id}/x.php"><img src="https://www.bazos.cz/img/1t/887/${id}.jpg?t=1" class="obrazek" alt=""></a>

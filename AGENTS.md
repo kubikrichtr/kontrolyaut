@@ -17,3 +17,5 @@
 - The /srovnavac aggregator reads its source list from the CARS-EU `ka_settings` key `aggregator_sources` (shared admin), while listings, price history and crawl state live in this project's database; public pages only read them through anon SELECT policies.
 - Aggregator crawling runs only in the cron-authenticated `/api/public/aggregator-sync` route with a fixed per-run budget of pages and re-checks, because one Worker invocation has a hard cap on outgoing requests; write through the service-role-only SQL functions in one call per batch.
 - Aggregator rows never include seller names or contact details, and a listing counts as withdrawn only when its source answers 404/410, so network errors never fake a sale.
+
+- Sauto aggregator uses its public passenger-car search JSON with bounded pages, two fresh pages and a persisted background cursor; re-check details through the item API so HTML login redirects do not hide removals.
