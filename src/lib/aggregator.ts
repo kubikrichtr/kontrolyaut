@@ -129,6 +129,20 @@ export const aggregatorSearchSchema = z.object({
 
 export type AggregatorSearch = z.infer<typeof aggregatorSearchSchema>;
 
+export type PricePoint = { price_czk: number; recorded_at: string };
+export type PriceStep = PricePoint & { change: number | null };
+
+/** Price changes of one ad, oldest first; a repeated price is not a change. */
+export function priceTimeline(points: PricePoint[]): PriceStep[] {
+  const steps: PriceStep[] = [];
+  for (const point of [...points].sort((a, b) => a.recorded_at.localeCompare(b.recorded_at))) {
+    const previous = steps[steps.length - 1];
+    if (previous?.price_czk === point.price_czk) continue;
+    steps.push({ ...point, change: previous ? point.price_czk - previous.price_czk : null });
+  }
+  return steps;
+}
+
 export type AggregatorListing = {
   id: string;
   url: string;
@@ -150,6 +164,7 @@ export type AggregatorListing = {
   removed_at: string | null;
   status: string;
   source_name: string;
+  price_history: PricePoint[];
 };
 
 export type AggregatorOverview = {

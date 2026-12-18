@@ -5,7 +5,7 @@ import { CalendarDays, ExternalLink, Fuel, Gauge, MapPin, Search, Settings2, Tre
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { FUELS, PAGE_SIZE, TRANSMISSIONS, daysOnMarket, formatDays, type AggregatorListing } from "@/lib/aggregator";
+import { FUELS, PAGE_SIZE, TRANSMISSIONS, daysOnMarket, formatDays, priceTimeline, type AggregatorListing } from "@/lib/aggregator";
 import { getAggregatorOverview, searchAggregator } from "@/lib/aggregator.functions";
 
 type SearchState = {
@@ -68,6 +68,7 @@ function AggregatorError({ reset }: ErrorComponentProps) {
 }
 
 const czk = (value: number | null) => (value == null ? "—" : `${value.toLocaleString("cs-CZ")} Kč`);
+const day = (value: string) => new Date(value).toLocaleDateString("cs-CZ", { day: "numeric", month: "numeric", year: "numeric", timeZone: "Europe/Prague" });
 const dateTime = (value: string | null) => (value ? new Date(value).toLocaleString("cs-CZ", { day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Prague" }) : "zatím neproběhlo");
 
 function AggregatorPage() {
@@ -203,6 +204,8 @@ function Pick({ label, value, onChange, options, all, labels, disabled }: { labe
 
 function ListingCard({ listing, now }: { listing: AggregatorListing; now: Date }) {
   const days = daysOnMarket(listing, now);
+  const steps = priceTimeline(listing.price_history);
+  const shown = steps.slice(-5);
   const drop = listing.first_price_czk && listing.price_czk && listing.price_czk < listing.first_price_czk ? listing.first_price_czk - listing.price_czk : 0;
   return (
     <li className="flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-sm">
@@ -224,6 +227,31 @@ function ListingCard({ listing, now }: { listing: AggregatorListing; now: Date }
         <Fact icon={<MapPin className="h-4 w-4" aria-hidden />} term="Lokalita">{listing.locality ?? "neuvedeno"}</Fact>
         <Fact icon={<CalendarDays className="h-4 w-4" aria-hidden />} term={listing.removed_at ? "Bylo v nabídce" : "V nabídce"}>{formatDays(days)}</Fact>
       </dl>
+      <div className="border-t px-4 py-3 text-sm" data-testid="agg-history">
+        <h4 className="text-xs font-semibold text-muted-foreground">Vývoj ceny</h4>
+        {steps.length === 0 ? (
+          <p className="mt-1 text-muted-foreground">Inzerát cenu neuvádí.</p>
+        ) : (
+          <ol className="mt-1 space-y-1">
+            {steps.length > shown.length && <li className="text-xs text-muted-foreground">Starší změny: {steps.length - shown.length}</li>}
+            {shown.map((step) => (
+              <li key={step.recorded_at} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-3">
+                <span className="text-muted-foreground">{day(step.recorded_at)}</span>
+                <span className="font-medium">{czk(step.price_czk)}</span>
+                <span className={step.change == null ? "text-xs text-muted-foreground" : step.change < 0 ? "text-xs font-medium text-emerald-700" : "text-xs font-medium text-destructive"}>
+                  {step.change == null ? "první cena" : `${step.change < 0 ? "−" : "+"}${czk(Math.abs(step.change))}`}
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
+        {steps.length === 1 && <p className="mt-1 text-xs text-muted-foreground">Od prvního načtení beze změny.</p>}
+        <p className="mt-2 text-xs text-muted-foreground">
+          {listing.removed_at
+            ? `Staženo ${day(listing.removed_at)}, v nabídce bylo ${formatDays(days)} (sledujeme od ${day(listing.first_seen_at)}).`
+            : `V nabídce ${formatDays(days)}, sledujeme od ${day(listing.first_seen_at)}.`}
+        </p>
+      </div>
       <a href={listing.url} target="_blank" rel="noopener noreferrer nofollow" className="mt-auto inline-flex items-center justify-center gap-2 border-t px-4 py-3 text-sm font-semibold text-primary hover:bg-muted">
         {listing.removed_at ? "Původní inzerát" : "Otevřít inzerát"} — {listing.source_name}<ExternalLink className="h-4 w-4" aria-hidden />
       </a>

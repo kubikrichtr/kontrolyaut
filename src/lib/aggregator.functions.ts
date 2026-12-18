@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { PAGE_SIZE, aggregatorSearchSchema, type AggregatorListing, type AggregatorOverview, type AggregatorResults } from "./aggregator";
+import { PAGE_SIZE, aggregatorSearchSchema, type AggregatorListing, type AggregatorOverview, type AggregatorResults, type PricePoint } from "./aggregator";
 import { publicDb } from "./aggregator.server";
 
 const COLUMNS = "id, url, title, snippet, image_url, brand, model, year, mileage_km, fuel, transmission, power_kw, price_czk, first_price_czk, locality, posted_on, first_seen_at, removed_at, status, aggregator_sources(name)";
@@ -46,10 +46,20 @@ export const searchAggregator = createServerFn({ method: "GET" })
       console.error("aggregator search failed", rows.error?.message, stats.error?.message);
       throw new Error("Vyhledávání se nepodařilo.");
     }
+    const ids = (rows.data ?? []).map((row) => row.id);
+    const history = ids.length
+      ? await db.from("aggregator_price_history").select("listing_id, price_czk, recorded_at").in("listing_id", ids).order("recorded_at", { ascending: false }).order("id").limit(1000)
+      : null;
+    if (history?.error) {
+      console.error("aggregator price history failed", history.error.message);
+      throw new Error("Historii cen se nepodařilo načíst.");
+    }
+    const byListing = new Map<string, PricePoint[]>();
+    for (const { listing_id, ...point } of history?.data ?? []) byListing.set(listing_id, [...(byListing.get(listing_id) ?? []), point]);
     const summary = stats.data?.[0];
     const number = (value: number | null | undefined) => (value == null ? null : Math.round(Number(value)));
     return {
-      listings: (rows.data ?? []).map(({ aggregator_sources, ...row }): AggregatorListing => ({ ...row, source_name: aggregator_sources?.name ?? "" })),
+      listings: (rows.data ?? []).map(({ aggregator_sources, ...row }): AggregatorListing => ({ ...row, source_name: aggregator_sources?.name ?? "", price_history: byListing.get(row.id) ?? [] })),
       total: rows.count ?? 0,
       stats: {
         activeCount: Number(summary?.active_count ?? 0),

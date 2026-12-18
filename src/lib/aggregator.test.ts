@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { daysOnMarket, extractVehicleFacts, formatDays, parsePriceCzk } from "./aggregator";
+import { daysOnMarket, extractVehicleFacts, formatDays, parsePriceCzk, priceTimeline } from "./aggregator";
 import { isListingPublished, nextSautoOffset, parseBazosCategories, parseBazosListings, parseSautoListings, parseSourceList, sautoPageOffsets, sourceKind } from "./aggregator.server";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -105,5 +105,19 @@ describe("agregátor – zdroje a doba v nabídce", () => {
     expect(daysOnMarket({ posted_on: "2026-12-01", first_seen_at: "2026-12-10T10:00:00Z", removed_at: "2026-12-15T12:00:00Z" }, new Date("2026-12-18T00:00:00Z"))).toBe(14);
     expect([0, 1, 3, 12].map(formatDays)).toEqual(["0 dní", "1 den", "3 dny", "12 dní"]);
     expect(daysOnMarket({ posted_on: null, first_seen_at: "2026-12-10T00:00:00Z", removed_at: null }, new Date("2026-12-18T00:00:00Z"))).toBe(8);
+  });
+
+  it("z historie cen sestaví změny od nejstarší a stejnou cenu nepočítá jako změnu", () => {
+    expect(priceTimeline([
+      { price_czk: 280_000, recorded_at: "2026-12-12T08:00:00Z" },
+      { price_czk: 300_000, recorded_at: "2026-12-01T08:00:00Z" },
+      { price_czk: 300_000, recorded_at: "2026-12-05T08:00:00Z" },
+      { price_czk: 285_000, recorded_at: "2026-12-15T08:00:00Z" },
+    ])).toEqual([
+      { price_czk: 300_000, recorded_at: "2026-12-01T08:00:00Z", change: null },
+      { price_czk: 280_000, recorded_at: "2026-12-12T08:00:00Z", change: -20_000 },
+      { price_czk: 285_000, recorded_at: "2026-12-15T08:00:00Z", change: 5_000 },
+    ]);
+    expect(priceTimeline([])).toEqual([]);
   });
 });
