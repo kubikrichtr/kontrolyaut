@@ -6,8 +6,8 @@ import process from "node:process";
  * fallback `public.sb_settings` (sdílené se Stavbaterií).
  */
 
-const CARS_EU_URL = "https://ajafqafoonxoubbhcxnk.supabase.co";
-const CARS_EU_ANON =
+export const CARS_EU_URL = "https://ajafqafoonxoubbhcxnk.supabase.co";
+export const CARS_EU_ANON =
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFqYWZxYWZvb254b3ViYmhjeG5rIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjgwNzM1NTQsImV4cCI6MjA4MzY0OTU1NH0.j5SJwClkiZD_fIVTI4UBKRK2Z76ykMuk1HLF169c-6A";
 
 export interface GeoSettings {

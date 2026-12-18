@@ -1,0 +1,176 @@
+import { z } from "zod";
+
+export const FUELS = ["benzín", "diesel", "hybrid", "elektro", "plyn"] as const;
+export const TRANSMISSIONS = ["manuál", "automat"] as const;
+export const PAGE_SIZE = 24;
+
+// Common models per brand, longest names first so "Octavia Combi" style titles still match "Octavia".
+const MODELS: Record<string, string[]> = {
+  "Alfa Romeo": ["Giulietta", "Giulia", "Stelvio", "Tonale", "MiTo", "159", "147", "156"],
+  Audi: ["A1", "A3", "A4", "A5", "A6", "A7", "A8", "Q2", "Q3", "Q5", "Q7", "Q8", "TT", "e-tron"],
+  BMW: ["X1", "X2", "X3", "X4", "X5", "X6", "X7", "i3", "i4", "iX", "Z4", "M3", "M5"],
+  Citroën: ["Berlingo", "C1", "C3", "C4", "C5", "C8", "Jumpy", "Xsara", "DS3", "DS4", "DS5"],
+  Dacia: ["Duster", "Sandero", "Logan", "Dokker", "Lodgy", "Jogger", "Spring"],
+  Fiat: ["500", "Panda", "Punto", "Tipo", "Doblo", "Bravo", "Ducato", "Stilo"],
+  Ford: ["Fiesta", "Focus", "Mondeo", "Kuga", "S-Max", "Galaxy", "C-Max", "Puma", "EcoSport", "Mustang", "Ranger", "Transit", "Fusion", "Edge"],
+  Honda: ["Civic", "CR-V", "HR-V", "Jazz", "Accord"],
+  Hyundai: ["i10", "i20", "i30", "i40", "ix20", "ix35", "Tucson", "Kona", "Santa Fe", "Ioniq", "Bayon"],
+  Chevrolet: ["Aveo", "Cruze", "Captiva", "Spark", "Orlando", "Lacetti", "Camaro"],
+  Kia: ["Ceed", "Sportage", "Rio", "Picanto", "Sorento", "Stonic", "Niro", "Venga", "Carens", "XCeed", "EV6"],
+  Mazda: ["CX-3", "CX-30", "CX-5", "CX-60", "CX-7", "MX-5", "2", "3", "5", "6"],
+  "Mercedes-Benz": ["GLA", "GLB", "GLC", "GLE", "GLK", "GLS", "CLA", "CLS", "Vito", "Sprinter", "Viano", "Třída A", "Třída B", "Třída C", "Třída E", "Třída S", "ML"],
+  Mitsubishi: ["Outlander", "ASX", "Lancer", "Colt", "Pajero", "L200", "Space Star", "Eclipse Cross"],
+  Nissan: ["Qashqai", "Juke", "X-Trail", "Micra", "Leaf", "Navara", "Note"],
+  Opel: ["Astra", "Corsa", "Insignia", "Zafira", "Meriva", "Mokka", "Vectra", "Crossland", "Grandland", "Vivaro"],
+  Peugeot: ["2008", "3008", "5008", "206", "207", "208", "307", "308", "407", "508", "Partner", "Expert", "Rifter"],
+  Renault: ["Clio", "Megane", "Scenic", "Captur", "Kadjar", "Laguna", "Talisman", "Koleos", "Twingo", "Kangoo", "Trafic", "Master", "Thalia", "Fluence", "Zoe", "Arkana"],
+  Seat: ["Leon", "Ibiza", "Ateca", "Arona", "Tarraco", "Alhambra", "Altea", "Toledo", "Mii"],
+  Suzuki: ["Vitara", "Swift", "SX4", "S-Cross", "Jimny", "Ignis", "Baleno"],
+  Škoda: ["Octavia", "Fabia", "Superb", "Kodiaq", "Karoq", "Kamiq", "Scala", "Rapid", "Yeti", "Roomster", "Citigo", "Enyaq", "Felicia", "Favorit"],
+  Toyota: ["Yaris", "Corolla", "Auris", "Avensis", "RAV4", "C-HR", "Aygo", "Hilux", "Land Cruiser", "Prius", "Proace", "Verso", "Camry"],
+  Volkswagen: ["Golf", "Passat", "Tiguan", "Touran", "Polo", "Touareg", "Caddy", "Sharan", "Arteon", "T-Roc", "T-Cross", "Up", "Jetta", "Transporter", "Multivan", "Caravelle", "Amarok", "ID.3", "ID.4", "Scirocco", "Beetle"],
+  Volvo: ["XC40", "XC60", "XC70", "XC90", "V40", "V50", "V60", "V70", "V90", "S40", "S60", "S80", "S90", "C30"],
+};
+
+export type VehicleFacts = {
+  model: string | null;
+  year: number | null;
+  mileage_km: number | null;
+  fuel: (typeof FUELS)[number] | null;
+  transmission: (typeof TRANSMISSIONS)[number] | null;
+  power_kw: number | null;
+};
+
+const fold = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function findModel(brand: string | null, title: string): string | null {
+  const models = brand ? MODELS[brand] : undefined;
+  if (!models) return null;
+  const text = fold(title);
+  if (brand === "Mercedes-Benz") {
+    const klass = /(?:^|[^a-z0-9])([abces])[ -]?(?:klasse|class|trida|\d{3})/.exec(text);
+    if (klass?.[1]) return `Třída ${klass[1].toUpperCase()}`;
+  }
+  if (brand === "BMW") {
+    const series = /(?:rada|serie|series)\s*([1-8])\b/.exec(text) ?? /(?:^|[^a-z0-9])([1-8])[0-9]{2}\s?[dei]\b/.exec(text);
+    if (series?.[1]) return `Řada ${series[1]}`;
+  }
+  for (const model of [...models].sort((a, b) => b.length - a.length)) {
+    if (new RegExp(`(?:^|[^a-z0-9])${escapeRegex(fold(model))}(?:[^a-z0-9]|$)`).test(text)) return model;
+  }
+  return null;
+}
+
+/** Reads basic vehicle parameters from free listing text; unknown values stay null rather than guessed. */
+export function extractVehicleFacts(brand: string | null, title: string, snippet: string, currentYear: number): VehicleFacts {
+  const text = `${title}\n${snippet}`;
+  const lower = fold(text);
+
+  // Years tied to inspections or validity are not the production year.
+  const withoutValidity = lower.replace(/(?:stk|tk|ek|platn\w*|do|dalnicni\w*|znamk\w*)\D{0,14}(?:19|20)\d{2}/g, " ");
+  const years = [...withoutValidity.matchAll(/(?<![\d.,])(19[89]\d|20[0-3]\d)(?![\d]|\s*(?:km|kc|ccm|kw))/g)]
+    .map((match) => Number(match[1]))
+    .filter((year) => year <= currentYear);
+  const labelled = /(?:r\.?\s?v\.?|rok(?:\s+vyroby)?|vyroba|model)\D{0,6}((?:19[89]|20[0-3])\d)/.exec(withoutValidity);
+  const labelledYear = labelled?.[1] ? Number(labelled[1]) : null;
+  const year = labelledYear && labelledYear <= currentYear ? labelledYear : (years[0] ?? null);
+
+  let mileage: number | null = null;
+  const thousands = /(\d{2,3})(?:[.,]\d)?\s*(?:tis\.?|tkm|t\.\s?km)(?!\w)/.exec(lower);
+  const plain = /(\d{1,3}(?:[ .\u00a0]\d{3})+|\d{4,6})\s*km(?![a-z/])/.exec(lower);
+  if (plain?.[1]) mileage = Number(plain[1].replace(/\D/g, ""));
+  else if (thousands?.[1]) mileage = Number(thousands[1]) * 1000;
+  if (mileage !== null && (mileage < 500 || mileage > 999_999)) mileage = null;
+
+  const power = /(\d{2,3})\s*kw/.exec(lower);
+  const powerKw = power?.[1] ? Number(power[1]) : null;
+
+  let fuel: VehicleFacts["fuel"] = null;
+  if (/elektromobil|elektro\b|electric|\bev\b|e-tron|\bid\.[3-7]/.test(lower)) fuel = "elektro";
+  else if (/hybrid|phev/.test(lower)) fuel = "hybrid";
+  else if (/\blpg\b|\bcng\b/.test(lower)) fuel = "plyn";
+  else if (/(?<![a-z])(?:tdi|hdi|cdi|dci|jtd\w?|cdti|sdi)\b|crdi|tdci|d-?4d|diesel|nafta|naftov/.test(lower)) fuel = "diesel";
+  else if (/benzin|(?<![a-z])(?:tsi|tfsi|mpi|fsi|vti|tce|gdi)\b|ecoboost/.test(lower)) fuel = "benzín";
+
+  let transmission: VehicleFacts["transmission"] = null;
+  if (/automat|\bdsg\b|tiptronic|s-?tronic|\bcvt\b|steptronic|\baut\.\s?prevod/.test(lower)) transmission = "automat";
+  else if (/manual/.test(lower)) transmission = "manuál";
+
+  return { model: findModel(brand, title), year, mileage_km: mileage, fuel, transmission, power_kw: powerKw && powerKw >= 20 && powerKw <= 600 ? powerKw : null };
+}
+
+export function parsePriceCzk(raw: string): number | null {
+  if (!/kč/i.test(raw)) return null;
+  const digits = raw.replace(/\D/g, "");
+  const price = Number(digits);
+  // Symbolic prices (1 Kč, "dohodou") would distort market medians.
+  return digits && price >= 5_000 && price <= 50_000_000 ? price : null;
+}
+
+const optionalInt = z.preprocess((value) => (value === "" || value == null ? undefined : Number(value)), z.number().int().min(0).max(100_000_000).optional());
+const optionalText = (max: number) => z.preprocess((value) => (typeof value === "string" && value.trim() ? value.trim() : undefined), z.string().max(max).optional());
+
+export const aggregatorSearchSchema = z.object({
+  q: optionalText(80),
+  brand: optionalText(40),
+  model: optionalText(40),
+  fuel: z.preprocess((value) => (FUELS.includes(value as never) ? value : undefined), z.enum(FUELS).optional()),
+  transmission: z.preprocess((value) => (TRANSMISSIONS.includes(value as never) ? value : undefined), z.enum(TRANSMISSIONS).optional()),
+  yearFrom: optionalInt,
+  yearTo: optionalInt,
+  priceFrom: optionalInt,
+  priceTo: optionalInt,
+  kmTo: optionalInt,
+  status: z.preprocess((value) => (value === "removed" ? "removed" : "active"), z.enum(["active", "removed"])),
+  sort: z.preprocess((value) => (["newest", "price_asc", "price_desc", "km_asc"].includes(String(value)) ? value : "newest"), z.enum(["newest", "price_asc", "price_desc", "km_asc"])),
+  page: z.preprocess((value) => Math.min(500, Math.max(1, Math.trunc(Number(value)) || 1)), z.number()),
+});
+
+export type AggregatorSearch = z.infer<typeof aggregatorSearchSchema>;
+
+export type AggregatorListing = {
+  id: string;
+  url: string;
+  title: string;
+  snippet: string | null;
+  image_url: string | null;
+  brand: string | null;
+  model: string | null;
+  year: number | null;
+  mileage_km: number | null;
+  fuel: string | null;
+  transmission: string | null;
+  power_kw: number | null;
+  price_czk: number | null;
+  first_price_czk: number | null;
+  locality: string | null;
+  posted_on: string | null;
+  first_seen_at: string;
+  removed_at: string | null;
+  status: string;
+  source_name: string;
+};
+
+export type AggregatorOverview = {
+  facets: Array<{ brand: string; model: string | null; listings: number }>;
+  sources: Array<{ name: string; url: string; kind: string; last_run_at: string | null; last_status: string | null }>;
+};
+
+export type AggregatorResults = {
+  listings: AggregatorListing[];
+  total: number;
+  stats: { activeCount: number; medianPrice: number | null; removedCount: number; medianDays: number | null; medianRemovedPrice: number | null };
+};
+
+/** Days an ad has been (or was) on offer, from its posting date when the source states one. */
+export function daysOnMarket(listing: Pick<AggregatorListing, "posted_on" | "first_seen_at" | "removed_at">, now: Date): number {
+  const start = new Date(listing.posted_on ?? listing.first_seen_at).getTime();
+  const end = listing.removed_at ? new Date(listing.removed_at).getTime() : now.getTime();
+  return Math.max(0, Math.floor((end - start) / 86_400_000));
+}
+
+/** Czech plural for a number of days: 1 den, 2–4 dny, otherwise dní. */
+export function formatDays(days: number): string {
+  return `${days} ${days === 1 ? "den" : days >= 2 && days <= 4 ? "dny" : "dní"}`;
+}

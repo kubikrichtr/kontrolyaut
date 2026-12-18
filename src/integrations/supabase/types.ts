@@ -14,6 +14,196 @@ export type Database = {
   }
   public: {
     Tables: {
+      aggregator_listings: {
+        Row: {
+          brand: string | null
+          external_id: string
+          first_price_czk: number | null
+          first_seen_at: string
+          fuel: string | null
+          id: string
+          image_url: string | null
+          last_checked_at: string
+          last_seen_at: string
+          locality: string | null
+          mileage_km: number | null
+          model: string | null
+          postal_code: string | null
+          posted_on: string | null
+          power_kw: number | null
+          price_czk: number | null
+          removed_at: string | null
+          snippet: string | null
+          source_id: string
+          status: string
+          title: string
+          transmission: string | null
+          url: string
+          year: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          brand?: string | null
+          external_id: string
+          first_price_czk?: number | null
+          first_seen_at?: string
+          fuel?: string | null
+          id?: string
+          image_url?: string | null
+          last_checked_at?: string
+          last_seen_at?: string
+          locality?: string | null
+          mileage_km?: number | null
+          model?: string | null
+          postal_code?: string | null
+          posted_on?: string | null
+          power_kw?: number | null
+          price_czk?: number | null
+          removed_at?: string | null
+          snippet?: string | null
+          source_id: string
+          status?: string
+          title: string
+          transmission?: string | null
+          url: string
+          year?: number | null
+        }
+        Update: {
+          brand?: string | null
+          external_id?: string
+          first_price_czk?: number | null
+          first_seen_at?: string
+          fuel?: string | null
+          id?: string
+          image_url?: string | null
+          last_checked_at?: string
+          last_seen_at?: string
+          locality?: string | null
+          mileage_km?: number | null
+          model?: string | null
+          postal_code?: string | null
+          posted_on?: string | null
+          power_kw?: number | null
+          price_czk?: number | null
+          removed_at?: string | null
+          snippet?: string | null
+          source_id?: string
+          status?: string
+          title?: string
+          transmission?: string | null
+          url?: string
+          year?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "aggregator_listings_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "aggregator_sources"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      aggregator_price_history: {
+        Row: {
+          id: string
+          listing_id: string
+          price_czk: number
+          recorded_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          listing_id: string
+          price_czk: number
+          recorded_at?: string
+        }
+        Update: {
+          id?: string
+          listing_id?: string
+          price_czk?: number
+          recorded_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "aggregator_price_history_listing_id_fkey"
+            columns: ["listing_id"]
+            isOneToOne: false
+            referencedRelation: "aggregator_listings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      aggregator_sources: {
+        Row: {
+          active: boolean
+          created_at: string
+          id: string
+          kind: string
+          last_run_at: string | null
+          last_status: string | null
+          name: string
+          url: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          kind?: string
+          last_run_at?: string | null
+          last_status?: string | null
+          name: string
+          url: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          kind?: string
+          last_run_at?: string | null
+          last_status?: string | null
+          name?: string
+          url?: string
+        }
+        Relationships: []
+      }
+      aggregator_targets: {
+        Row: {
+          brand: string | null
+          created_at: string
+          id: string
+          last_crawled_at: string | null
+          source_id: string
+          url: string
+        }
+        ComputedFields: never
+        Insert: {
+          brand?: string | null
+          created_at?: string
+          id?: string
+          last_crawled_at?: string | null
+          source_id: string
+          url: string
+        }
+        Update: {
+          brand?: string | null
+          created_at?: string
+          id?: string
+          last_crawled_at?: string | null
+          source_id?: string
+          url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "aggregator_targets_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "aggregator_sources"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ai_listing_analyses: {
         Row: {
           completed_at: string | null
@@ -24,6 +214,7 @@ export type Database = {
           risk_level: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           completed_at?: string | null
           created_at?: string
@@ -56,6 +247,7 @@ export type Database = {
           slug: string
           title: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           cover_image_url?: string | null
@@ -89,6 +281,7 @@ export type Database = {
           question: string
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           answer: string
           created_at?: string
@@ -125,6 +318,7 @@ export type Database = {
           status: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           car_brand: string
           car_model?: string | null
@@ -168,6 +362,7 @@ export type Database = {
           id: string
           phone: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           full_name?: string | null
@@ -196,6 +391,7 @@ export type Database = {
           title: string
           year: number | null
         }
+        ComputedFields: never
         Insert: {
           car_brand: string
           car_model: string
@@ -231,6 +427,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -250,6 +447,32 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      aggregator_facets: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          brand: string
+          listings: number
+          model: string
+        }[]
+      }
+      aggregator_ingest: {
+        Args: { p_rows: Json; p_source_id: string }
+        Returns: number
+      }
+      aggregator_mark_checked: {
+        Args: { p_alive: string[]; p_gone: string[] }
+        Returns: undefined
+      }
+      aggregator_market_stats: {
+        Args: { p_brand?: string; p_model?: string }
+        Returns: {
+          active_count: number
+          median_days: number
+          median_price: number
+          median_removed_price: number
+          removed_count: number
+        }[]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

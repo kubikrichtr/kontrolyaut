@@ -19,10 +19,12 @@ import { Route as ObchodniPodminkyRouteImport } from './routes/obchodni-podminky
 import { Route as OchranaOsobnichUdajuRouteImport } from './routes/ochrana-osobnich-udaju'
 import { Route as ProvereniVozidlaRouteImport } from './routes/provereni-vozidla'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as SrovnavacRouteImport } from './routes/srovnavac'
 import { Route as ZasadyCookiesRouteImport } from './routes/zasady-cookies'
 import { Route as AuthenticatedKlientRouteImport } from './routes/_authenticated/klient'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
+import { Route as ApiPublicAggregatorSyncRouteImport } from './routes/api/public/aggregator-sync'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -73,6 +75,11 @@ const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SrovnavacRoute = SrovnavacRouteImport.update({
+  id: '/srovnavac',
+  path: '/srovnavac',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ZasadyCookiesRoute = ZasadyCookiesRouteImport.update({
   id: '/zasady-cookies',
   path: '/zasady-cookies',
@@ -93,6 +100,11 @@ const BlogSlugRoute = BlogSlugRouteImport.update({
   path: '/$slug',
   getParentRoute: () => BlogRoute,
 } as any)
+const ApiPublicAggregatorSyncRoute = ApiPublicAggregatorSyncRouteImport.update({
+  id: '/api/public/aggregator-sync',
+  path: '/api/public/aggregator-sync',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -104,10 +116,12 @@ export interface FileRoutesByFullPath {
   '/ochrana-osobnich-udaju': typeof OchranaOsobnichUdajuRoute
   '/provereni-vozidla': typeof ProvereniVozidlaRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/srovnavac': typeof SrovnavacRoute
   '/zasady-cookies': typeof ZasadyCookiesRoute
   '/klient': typeof AuthenticatedKlientRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/blog/': typeof BlogIndexRoute
+  '/api/public/aggregator-sync': typeof ApiPublicAggregatorSyncRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -118,10 +132,12 @@ export interface FileRoutesByTo {
   '/ochrana-osobnich-udaju': typeof OchranaOsobnichUdajuRoute
   '/provereni-vozidla': typeof ProvereniVozidlaRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/srovnavac': typeof SrovnavacRoute
   '/zasady-cookies': typeof ZasadyCookiesRoute
   '/klient': typeof AuthenticatedKlientRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/blog': typeof BlogIndexRoute
+  '/api/public/aggregator-sync': typeof ApiPublicAggregatorSyncRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -135,10 +151,12 @@ export interface FileRoutesById {
   '/ochrana-osobnich-udaju': typeof OchranaOsobnichUdajuRoute
   '/provereni-vozidla': typeof ProvereniVozidlaRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/srovnavac': typeof SrovnavacRoute
   '/zasady-cookies': typeof ZasadyCookiesRoute
   '/_authenticated/klient': typeof AuthenticatedKlientRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/blog/': typeof BlogIndexRoute
+  '/api/public/aggregator-sync': typeof ApiPublicAggregatorSyncRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -152,10 +170,12 @@ export interface FileRouteTypes {
     | '/ochrana-osobnich-udaju'
     | '/provereni-vozidla'
     | '/sitemap.xml'
+    | '/srovnavac'
     | '/zasady-cookies'
     | '/klient'
     | '/blog/$slug'
     | '/blog/'
+    | '/api/public/aggregator-sync'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -166,10 +186,12 @@ export interface FileRouteTypes {
     | '/ochrana-osobnich-udaju'
     | '/provereni-vozidla'
     | '/sitemap.xml'
+    | '/srovnavac'
     | '/zasady-cookies'
     | '/klient'
     | '/blog/$slug'
     | '/blog'
+    | '/api/public/aggregator-sync'
   id:
     | '__root__'
     | '/'
@@ -182,10 +204,12 @@ export interface FileRouteTypes {
     | '/ochrana-osobnich-udaju'
     | '/provereni-vozidla'
     | '/sitemap.xml'
+    | '/srovnavac'
     | '/zasady-cookies'
     | '/_authenticated/klient'
     | '/blog/$slug'
     | '/blog/'
+    | '/api/public/aggregator-sync'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -199,7 +223,9 @@ export interface RootRouteChildren {
   OchranaOsobnichUdajuRoute: typeof OchranaOsobnichUdajuRoute
   ProvereniVozidlaRoute: typeof ProvereniVozidlaRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  SrovnavacRoute: typeof SrovnavacRoute
   ZasadyCookiesRoute: typeof ZasadyCookiesRoute
+  ApiPublicAggregatorSyncRoute: typeof ApiPublicAggregatorSyncRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -274,6 +300,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/srovnavac': {
+      id: '/srovnavac'
+      path: '/srovnavac'
+      fullPath: '/srovnavac'
+      preLoaderRoute: typeof SrovnavacRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/zasady-cookies': {
       id: '/zasady-cookies'
       path: '/zasady-cookies'
@@ -301,6 +334,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/blog/$slug'
       preLoaderRoute: typeof BlogSlugRouteImport
       parentRoute: typeof BlogRoute
+    }
+    '/api/public/aggregator-sync': {
+      id: '/api/public/aggregator-sync'
+      path: '/api/public/aggregator-sync'
+      fullPath: '/api/public/aggregator-sync'
+      preLoaderRoute: typeof ApiPublicAggregatorSyncRouteImport
+      parentRoute: typeof rootRouteImport
     }
   }
 }
@@ -339,7 +379,9 @@ const rootRouteChildren: RootRouteChildren = {
   OchranaOsobnichUdajuRoute: OchranaOsobnichUdajuRoute,
   ProvereniVozidlaRoute: ProvereniVozidlaRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  SrovnavacRoute: SrovnavacRoute,
   ZasadyCookiesRoute: ZasadyCookiesRoute,
+  ApiPublicAggregatorSyncRoute: ApiPublicAggregatorSyncRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
