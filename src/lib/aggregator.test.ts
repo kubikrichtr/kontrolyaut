@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { daysOnMarket, extractVehicleFacts, formatDays, parsePriceCzk, priceTimeline } from "./aggregator";
+import { daysOnMarket, extractVehicleFacts, formatDays, parsePriceCzk, priceTimeline, toAggregatorStats } from "./aggregator";
 import { isListingPublished, nextSautoOffset, parseBazosCategories, parseBazosListings, parseSautoListings, parseSourceList, sautoPageOffsets, sourceKind } from "./aggregator.server";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -119,5 +119,26 @@ describe("agregátor – zdroje a doba v nabídce", () => {
       { price_czk: 285_000, recorded_at: "2026-12-15T08:00:00Z", change: 5_000 },
     ]);
     expect(priceTimeline([])).toEqual([]);
+  });
+
+  it("převede průměrnou cenu a dobu do stažení na celé koruny a dny", () => {
+    expect(toAggregatorStats({
+      active_count: 12,
+      average_price: "360607.49",
+      median_price: 255000,
+      removed_count: "3",
+      average_days: "12.5",
+      median_days: 12,
+      median_removed_price: null,
+    })).toEqual({
+      activeCount: 12,
+      averagePrice: 360607,
+      medianPrice: 255000,
+      removedCount: 3,
+      averageDays: 13,
+      medianDays: 12,
+      medianRemovedPrice: null,
+    });
+    expect(toAggregatorStats(undefined)).toMatchObject({ averagePrice: null, averageDays: null, activeCount: 0, removedCount: 0 });
   });
 });

@@ -470,6 +470,8 @@ export type Database = {
         Args: { p_brand?: string; p_model?: string }
         Returns: {
           active_count: number
+          average_days: number
+          average_price: number
           median_days: number
           median_price: number
           median_removed_price: number

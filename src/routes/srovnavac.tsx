@@ -119,11 +119,11 @@ function AggregatorPage() {
 
       <section aria-label="Přehled trhu" className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label={`Aktuálně v nabídce — ${scope}`} value={results.stats.activeCount.toLocaleString("cs-CZ")} />
-        <Stat label="Obvyklá inzerovaná cena" value={czk(results.stats.medianPrice)} />
-        <Stat label="Obvyklá doba do stažení inzerátu" value={results.stats.medianDays == null ? "zatím málo dat" : formatDays(results.stats.medianDays)} hint={`počet stažených inzerátů: ${results.stats.removedCount.toLocaleString("cs-CZ")}`} />
+        <Stat label="Průměrná inzerovaná cena" value={czk(results.stats.averagePrice)} hint={`Medián (běžná cena): ${czk(results.stats.medianPrice)}`} />
+        <Stat label="Průměrná doba do stažení" value={results.stats.averageDays == null ? "zatím málo dat" : formatDays(results.stats.averageDays)} hint={`Medián: ${results.stats.medianDays == null ? "zatím málo dat" : formatDays(results.stats.medianDays)} · stažených inzerátů: ${results.stats.removedCount.toLocaleString("cs-CZ")}`} />
         <Stat label="Obvyklá poslední cena stažených" value={results.stats.medianRemovedPrice == null ? "zatím málo dat" : czk(results.stats.medianRemovedPrice)} />
       </section>
-      <p className="mt-3 text-xs text-muted-foreground">Stažení inzerátu bereme jako pravděpodobný prodej; skutečně zaplacenou cenu inzerát neuvádí. Ceny jsou mediány.</p>
+      <p className="mt-3 text-xs text-muted-foreground">Po výběru značky a modelu se průměr i medián přepočítají jen za vybraný typ vozu. Stažení inzerátu bereme jako pravděpodobný prodej; skutečně zaplacenou cenu inzerát neuvádí.</p>
 
       <form onSubmit={submit} className="mt-8 rounded-2xl border bg-card p-5 shadow-sm">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

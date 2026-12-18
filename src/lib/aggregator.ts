@@ -172,10 +172,45 @@ export type AggregatorOverview = {
   sources: Array<{ name: string; url: string; kind: string; last_run_at: string | null; last_status: string | null }>;
 };
 
+export type AggregatorStats = {
+  activeCount: number;
+  averagePrice: number | null;
+  medianPrice: number | null;
+  removedCount: number;
+  averageDays: number | null;
+  medianDays: number | null;
+  medianRemovedPrice: number | null;
+};
+
+export type AggregatorMarketStatsRow = {
+  active_count: number | string | null;
+  average_price: number | string | null;
+  median_price: number | string | null;
+  removed_count: number | string | null;
+  average_days: number | string | null;
+  median_days: number | string | null;
+  median_removed_price: number | string | null;
+};
+
+const marketNumber = (value: number | string | null | undefined) => (value == null ? null : Math.round(Number(value)));
+
+/** Converts database aggregates to whole CZK and whole days, preserving missing samples as null. */
+export function toAggregatorStats(summary?: AggregatorMarketStatsRow): AggregatorStats {
+  return {
+    activeCount: Number(summary?.active_count ?? 0),
+    averagePrice: marketNumber(summary?.average_price),
+    medianPrice: marketNumber(summary?.median_price),
+    removedCount: Number(summary?.removed_count ?? 0),
+    averageDays: marketNumber(summary?.average_days),
+    medianDays: marketNumber(summary?.median_days),
+    medianRemovedPrice: marketNumber(summary?.median_removed_price),
+  };
+}
+
 export type AggregatorResults = {
   listings: AggregatorListing[];
   total: number;
-  stats: { activeCount: number; medianPrice: number | null; removedCount: number; medianDays: number | null; medianRemovedPrice: number | null };
+  stats: AggregatorStats;
 };
 
 /** Days an ad has been (or was) on offer, from its posting date when the source states one. */

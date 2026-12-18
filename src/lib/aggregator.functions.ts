@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { PAGE_SIZE, aggregatorSearchSchema, type AggregatorListing, type AggregatorOverview, type AggregatorResults, type PricePoint } from "./aggregator";
+import { PAGE_SIZE, aggregatorSearchSchema, toAggregatorStats, type AggregatorListing, type AggregatorOverview, type AggregatorResults, type PricePoint } from "./aggregator";
 import { publicDb } from "./aggregator.server";
 
 const COLUMNS = "id, url, title, snippet, image_url, brand, model, year, mileage_km, fuel, transmission, power_kw, price_czk, first_price_czk, locality, posted_on, first_seen_at, removed_at, status, aggregator_sources(name)";
@@ -56,17 +56,9 @@ export const searchAggregator = createServerFn({ method: "GET" })
     }
     const byListing = new Map<string, PricePoint[]>();
     for (const { listing_id, ...point } of history?.data ?? []) byListing.set(listing_id, [...(byListing.get(listing_id) ?? []), point]);
-    const summary = stats.data?.[0];
-    const number = (value: number | null | undefined) => (value == null ? null : Math.round(Number(value)));
     return {
       listings: (rows.data ?? []).map(({ aggregator_sources, ...row }): AggregatorListing => ({ ...row, source_name: aggregator_sources?.name ?? "", price_history: byListing.get(row.id) ?? [] })),
       total: rows.count ?? 0,
-      stats: {
-        activeCount: Number(summary?.active_count ?? 0),
-        medianPrice: number(summary?.median_price),
-        removedCount: Number(summary?.removed_count ?? 0),
-        medianDays: number(summary?.median_days),
-        medianRemovedPrice: number(summary?.median_removed_price),
-      },
+      stats: toAggregatorStats(stats.data?.[0]),
     };
   });
