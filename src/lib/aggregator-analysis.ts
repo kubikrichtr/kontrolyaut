@@ -16,3 +16,20 @@ export function aggregatorAnalysisText(listing: AggregatorListing): string {
     listing.snippet ?? "Popis není ve výpisu dostupný.",
   ].join("\n").slice(0, LISTING_TEXT_MAX);
 }
+
+/** Order prefill: names the car and marks the aggregator as the lead's origin. */
+export function aggregatorBookingVehicle(listing: AggregatorListing): { carName: string; carUrl: string; summary: string } {
+  const facts = [
+    listing.price_czk == null ? null : `${listing.price_czk.toLocaleString("cs-CZ").replace(/\s/g, " ")} Kč`,
+    listing.year == null ? null : `rok ${listing.year}`,
+    listing.mileage_km == null ? null : `${listing.mileage_km.toLocaleString("cs-CZ").replace(/\s/g, " ")} km`,
+    listing.locality,
+    listing.source_name,
+  ].filter(Boolean);
+  return {
+    carName: listing.title.slice(0, 200),
+    // A bare site address (TipCars) is not a link to the ad itself.
+    carUrl: /^https:\/\/[^/]+\/?$/.test(listing.url) || listing.url.length > 500 ? "" : listing.url,
+    summary: `Objednáno ze srovnávače: ${listing.title.slice(0, 200)} (${facts.join(", ")})`,
+  };
+}

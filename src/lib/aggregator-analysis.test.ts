@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aggregatorAnalysisText } from "./aggregator-analysis";
+import { aggregatorAnalysisText, aggregatorBookingVehicle } from "./aggregator-analysis";
 import type { AggregatorListing } from "./aggregator";
 
 const listing: AggregatorListing = {
@@ -26,5 +26,18 @@ describe("předvyplnění AI kontroly ze srovnávače", () => {
     expect(text).toContain("Cena: neuvedena");
     expect(text).toContain("Nájezd: neuveden");
     expect(text.length).toBe(12000);
+  });
+});
+
+describe("objednávka kontroly ze srovnávače", () => {
+  it("předá vůz, odkaz na inzerát a označí srovnávač jako zdroj poptávky", () => {
+    expect(aggregatorBookingVehicle({ ...listing, locality: "Praha" })).toEqual({
+      carName: "Škoda Octavia",
+      carUrl: "https://auto.bazos.cz/inzerat/123/test.php",
+      summary: "Objednáno ze srovnávače: Škoda Octavia (179 900 Kč, rok 2017, 98 000 km, Praha, Bazoš)",
+    });
+  });
+  it("adresu úvodní stránky zdroje jako odkaz na inzerát nepředvyplní", () => {
+    expect(aggregatorBookingVehicle({ ...listing, url: "https://www.tipcars.com/" }).carUrl).toBe("");
   });
 });

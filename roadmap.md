@@ -8,6 +8,7 @@ Agregátor autobazarů na /srovnavac (skrytý, bez odkazu v nabídce, noindex):
 - [x] Vyhledávání na /srovnavac a přehled cen a doby prodeje; ověřeno v prohlížeči i na mobilu.
 - [x] Filtrování konkrétních vozů podle nájezdu od/do, ročníku, výkonu motoru v kW a typu paliva; hodnoty zůstávají v URL.
 - [x] AI kontrola u každého inzerátu: sdílený formulář s předvyplněnými údaji, e-mailem a souhlasem; ověřen skutečný výsledek AI na telefonu, validace i otevření dalšího vozu.
+- [x] Objednání kontroly technikem u každého inzerátu v nabídce: stávající objednávkový formulář s předvyplněným vozem a odkazem; poptávka je v CARS-EU označená jako „ze srovnávače“.
 - [x] Průměrná inzerovaná cena a průměrná doba do stažení vedle mediánů; přepočet podle značky a modelu, ověřeno vůči databázovým datům i v prohlížeči.
 - [x] Doba prodeje ze skutečných dat: od zveřejnění u zdroje do zmizení (střed mezi dvěma kontrolami); Bazoš pozná smazání podle přesměrování na hledání, Sauto podle stavu inzerátu.
 - [ ] V administraci CARS-EU přidat do existujícího seznamu `aggregator_sources` také https://www.tipcars.com/; prázdný seznam používá výchozí Bazoš, Sauto a čekající TipCars.

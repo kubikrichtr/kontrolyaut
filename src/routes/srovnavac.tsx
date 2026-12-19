@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { createFileRoute, useHydrated, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
-import { CalendarDays, Car, ExternalLink, Fuel, Gauge, MapPin, Search, Settings2, Sparkles, TrendingDown } from "lucide-react";
+import { CalendarDays, Car, ClipboardCheck, ExternalLink, Fuel, Gauge, MapPin, Search, Settings2, Sparkles, TrendingDown } from "lucide-react";
 import { ListingAnalyzer } from "@/components/site/ListingAnalyzer";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { aggregatorAnalysisText } from "@/lib/aggregator-analysis";
+import { BookingForm } from "@/components/site/BookingSection";
+import { aggregatorAnalysisText, aggregatorBookingVehicle } from "@/lib/aggregator-analysis";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -82,6 +83,7 @@ function AggregatorPage() {
   const { data: overview } = useSuspenseQuery(overviewOptions);
   const { data: results } = useSuspenseQuery(resultsOptions(search));
   const [selectedListing, setSelectedListing] = useState<AggregatorListing | null>(null);
+  const [bookingListing, setBookingListing] = useState<AggregatorListing | null>(null);
   const [draft, setDraft] = useState(() => ({
     q: search.q ?? "", yearFrom: String(search.yearFrom ?? ""), yearTo: String(search.yearTo ?? ""),
     priceFrom: String(search.priceFrom ?? ""), priceTo: String(search.priceTo ?? ""),
@@ -159,7 +161,7 @@ function AggregatorPage() {
         <p className="mt-4 rounded-2xl border border-dashed p-8 text-center text-muted-foreground">Žádný inzerát neodpovídá zadání. Zkuste filtr uvolnit.</p>
       ) : (
         <ul className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {results.listings.map((listing) => <ListingCard key={listing.id} listing={listing} now={now} onAnalyze={() => setSelectedListing(listing)} />)}
+          {results.listings.map((listing) => <ListingCard key={listing.id} listing={listing} now={now} onAnalyze={() => setSelectedListing(listing)} onBook={() => setBookingListing(listing)} />)}
         </ul>
       )}
 
@@ -187,6 +189,15 @@ function AggregatorPage() {
             {selectedListing?.title}. Předvyplnili jsme dostupné údaje a úryvek z výpisu. Pro úplnější kontrolu doplňte celý text nebo přepněte na odkaz. Analýza začne až po zadání e-mailu a souhlasu.
           </DialogDescription>
           {selectedListing && <ListingAnalyzer key={selectedListing.id} compact initialText={aggregatorAnalysisText(selectedListing)} initialUrl={/^https:\/\/[^/]+\/?$/.test(selectedListing.url) ? "" : selectedListing.url} />}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={bookingListing !== null} onOpenChange={(open) => { if (!open) setBookingListing(null); }}>
+        <DialogContent className="max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-3xl overflow-y-auto rounded-2xl">
+          <DialogTitle className="pr-8">Objednat kontrolu technikem</DialogTitle>
+          <DialogDescription>
+            {bookingListing?.title}. Nezávislý technik vůz před koupí prohlédne na místě a pošle vám report s fotodokumentací. Ozveme se do 24 hodin a potvrdíme termín.
+          </DialogDescription>
+          {bookingListing && <BookingForm key={bookingListing.id} compact vehicle={aggregatorBookingVehicle(bookingListing)} />}
         </DialogContent>
       </Dialog>
     </div>
@@ -222,7 +233,7 @@ function Pick({ label, value, onChange, options, all, labels, disabled }: { labe
   );
 }
 
-function ListingCard({ listing, now, onAnalyze }: { listing: AggregatorListing; now: Date; onAnalyze: () => void }) {
+function ListingCard({ listing, now, onAnalyze, onBook }: { listing: AggregatorListing; now: Date; onAnalyze: () => void; onBook: () => void }) {
   const hydrated = useHydrated();
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const days = daysOnMarket(listing, now);
@@ -277,7 +288,8 @@ function ListingCard({ listing, now, onAnalyze }: { listing: AggregatorListing; 
             : `Zveřejněno ${day(listing.posted_on ?? listing.first_seen_at)}, v nabídce ${formatDays(days)}; naposledy ověřeno ${day(listing.last_confirmed_at)}.`}
         </p>
       </div>
-      <div className="mt-auto border-t px-4 py-3">
+      <div className="mt-auto space-y-2 border-t px-4 py-3">
+        {!listing.removed_at && <Button type="button" className="w-full gap-2" disabled={!hydrated} onClick={onBook}><ClipboardCheck className="h-4 w-4" aria-hidden />Objednat kontrolu technikem</Button>}
         <Button type="button" variant="outline" className="w-full gap-2" disabled={!hydrated} onClick={onAnalyze}><Sparkles className="h-4 w-4" aria-hidden />AI kontrola inzerátu</Button>
       </div>
       <a href={listing.url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center justify-center gap-2 border-t px-4 py-3 text-sm font-semibold text-primary hover:bg-muted">

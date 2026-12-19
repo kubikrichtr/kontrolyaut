@@ -81,8 +81,12 @@ const FEATURES = [
 
 const czk = (n: number) => n.toLocaleString("cs-CZ").replace(/\u00a0/g, " ");
 
-export function BookingSection() {
+/** Vehicle picked elsewhere on the site (the aggregator) that the order is about. */
+export type BookingVehicle = { carName: string; carUrl: string; summary: string };
+
+export function BookingForm({ vehicle, compact = false }: { vehicle?: BookingVehicle; compact?: boolean }) {
   const [submitted, setSubmitted] = useState(false);
+  const full = compact ? "sm:col-span-2" : "sm:col-span-2 lg:col-span-3";
   const {
     register,
     handleSubmit,
@@ -99,7 +103,7 @@ export function BookingSection() {
     resolver: zodResolver(schema),
     mode: "onTouched",
     reValidateMode: "onChange",
-    defaultValues: { city: "", postalCode: "", attendance: "", note: "", carUrl: "" },
+    defaultValues: { city: "", postalCode: "", attendance: "", note: "", carUrl: vehicle?.carUrl ?? "" },
   });
 
   const blockedDates = useBlockedDates("kontrolyaut");
@@ -168,6 +172,7 @@ export function BookingSection() {
       : `Základní cena: ${czk(basePrice)} Kč`;
 
     const message = [
+      vehicle?.summary ?? "",
       `Místo kontroly: ${values.city}, ${values.postalCode}`,
       priceText,
       attendanceText,
@@ -190,7 +195,7 @@ export function BookingSection() {
           email: values.email,
           phone: values.phone,
           service: "Kontrola vozu před koupí",
-          car_name: null,
+          car_name: vehicle?.carName ?? null,
           vehicle_url: values.carUrl || null,
           preferred_date: values.preferredDate || null,
           message,
@@ -220,40 +225,7 @@ export function BookingSection() {
 
   const errorCount = Object.keys(errors).length;
 
-  return (
-    <section
-      id="kontakt"
-      className="relative overflow-hidden bg-gradient-to-br from-primary/10 via-background to-accent/40 py-16 sm:py-20 lg:py-24"
-    >
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        <div id="cena" className="text-center">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">Objednávka</p>
-          <h2 className="mt-4 text-4xl font-bold tracking-tight text-foreground sm:text-5xl">
-            Objednejte kontrolu vozu
-          </h2>
-          <span className="mx-auto mt-6 block h-[3px] w-24 rounded-full bg-primary" aria-hidden />
-
-          <div className="mt-10 flex items-baseline justify-center gap-3">
-            <span className="text-5xl font-bold text-primary sm:text-6xl">{czk(basePrice)} Kč</span>
-            <span className="text-sm font-medium text-muted-foreground">
-              základní cena vč. DPH + doprava
-            </span>
-          </div>
-
-          <ul className="mt-8 flex flex-col items-center justify-center gap-3 text-sm sm:flex-row sm:flex-wrap sm:gap-x-10">
-            {FEATURES.map((b) => (
-              <li key={b} className="flex items-center gap-2 text-foreground">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                  <Check className="h-3.5 w-3.5" strokeWidth={3} />
-                </span>
-                <span>{b}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="mt-12 rounded-3xl border border-border/60 bg-card p-6 text-card-foreground shadow-xl shadow-primary/5 sm:p-10">
-          {submitted ? (
+  return submitted ? (
             <div className="flex min-h-[300px] flex-col items-center justify-center text-center">
               <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary">
                 <Check className="h-7 w-7" />
@@ -270,16 +242,22 @@ export function BookingSection() {
             <form
               onSubmit={handleSubmit(onSubmit, onInvalid)}
               noValidate
-              className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3"
+              className={compact ? "grid gap-5 sm:grid-cols-2" : "grid gap-5 sm:grid-cols-2 lg:grid-cols-3"}
             >
               {isSubmitted && errorCount > 0 && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive sm:col-span-2 lg:col-span-3"
+                  className={`flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive ${full}`}
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>Zkontrolujte prosím vyznačená pole.</span>
                 </div>
+              )}
+
+              {compact && (
+                <p className={`text-sm text-muted-foreground ${full}`}>
+                  Základní cena <strong className="text-foreground">{czk(basePrice)} Kč</strong> vč. DPH + doprava podle místa kontroly.
+                </p>
               )}
 
               <Field label="Jméno a příjmení" id="fullName" error={errors.fullName?.message}>
@@ -406,7 +384,7 @@ export function BookingSection() {
               <Field
                 label="Poznámka (nepovinné)"
                 id="note"
-                className="sm:col-span-2 lg:col-span-3"
+                className={full}
                 error={errors.note?.message}
               >
                 <Textarea
@@ -417,7 +395,7 @@ export function BookingSection() {
                 />
               </Field>
 
-              <div className="sm:col-span-2 lg:col-span-3">
+              <div className={full}>
                 <div
                   aria-live="polite"
                   className="rounded-2xl border border-border bg-card p-4"
@@ -466,7 +444,7 @@ export function BookingSection() {
                 )}
               </div>
 
-              <div className="sm:col-span-2 lg:col-span-3">
+              <div className={full}>
                 <Button
                   type="submit"
                   size="lg"
@@ -497,7 +475,51 @@ export function BookingSection() {
                 </p>
               </div>
             </form>
-          )}
+  );
+}
+
+export function BookingSection() {
+  const { data: pricing } = useQuery({
+    queryKey: ["pricing-settings"],
+    queryFn: () => getPricingSettings(),
+    staleTime: 30 * 1000,
+  });
+  const basePrice = pricing?.basePrice ?? BASE_PRICE;
+
+  return (
+    <section
+      id="kontakt"
+      className="relative overflow-hidden bg-gradient-to-br from-primary/10 via-background to-accent/40 py-16 sm:py-20 lg:py-24"
+    >
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+        <div id="cena" className="text-center">
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">Objednávka</p>
+          <h2 className="mt-4 text-4xl font-bold tracking-tight text-foreground sm:text-5xl">
+            Objednejte kontrolu vozu
+          </h2>
+          <span className="mx-auto mt-6 block h-[3px] w-24 rounded-full bg-primary" aria-hidden />
+
+          <div className="mt-10 flex items-baseline justify-center gap-3">
+            <span className="text-5xl font-bold text-primary sm:text-6xl">{czk(basePrice)} Kč</span>
+            <span className="text-sm font-medium text-muted-foreground">
+              základní cena vč. DPH + doprava
+            </span>
+          </div>
+
+          <ul className="mt-8 flex flex-col items-center justify-center gap-3 text-sm sm:flex-row sm:flex-wrap sm:gap-x-10">
+            {FEATURES.map((b) => (
+              <li key={b} className="flex items-center gap-2 text-foreground">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                  <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                </span>
+                <span>{b}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="mt-12 rounded-3xl border border-border/60 bg-card p-6 text-card-foreground shadow-xl shadow-primary/5 sm:p-10">
+          <BookingForm />
         </div>
 
         {/* Cross-promo: link to Stavbaterie.cz */}
