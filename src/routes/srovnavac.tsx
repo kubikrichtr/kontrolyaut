@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { createFileRoute, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
-import { CalendarDays, ExternalLink, Fuel, Gauge, MapPin, Search, Settings2, TrendingDown } from "lucide-react";
+import { CalendarDays, Car, ExternalLink, Fuel, Gauge, MapPin, Search, Settings2, TrendingDown } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -203,16 +203,19 @@ function Pick({ label, value, onChange, options, all, labels, disabled }: { labe
 }
 
 function ListingCard({ listing, now }: { listing: AggregatorListing; now: Date }) {
+  const [failedImage, setFailedImage] = useState<string | null>(null);
   const days = daysOnMarket(listing, now);
   const steps = priceTimeline(listing.price_history);
   const shown = steps.slice(-5);
   const drop = listing.first_price_czk && listing.price_czk && listing.price_czk < listing.first_price_czk ? listing.first_price_czk - listing.price_czk : 0;
   return (
     <li className="flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-sm">
-      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-4 p-4">
-        {listing.image_url
-          ? <img src={listing.image_url} alt="" width={136} height={102} loading="lazy" referrerPolicy="no-referrer" className="h-[102px] w-[136px] shrink-0 rounded-lg bg-muted object-cover" />
-          : <div className="h-[102px] w-[136px] shrink-0 rounded-lg bg-muted" />}
+      <div className="relative aspect-[4/3] w-full overflow-hidden bg-muted" data-testid="agg-photo">
+        {listing.image_url && failedImage !== listing.image_url
+          ? <img ref={(image) => { if (image?.complete && image.naturalWidth === 0) setFailedImage(listing.image_url); }} src={listing.image_url} alt={`Fotografie vozu ${listing.title}`} width={480} height={360} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailedImage(listing.image_url)} className="h-full w-full object-cover" />
+          : <div className="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground"><Car className="h-10 w-10" aria-hidden /><span className="text-sm">Fotografie není dostupná</span></div>}
+      </div>
+      <div className="p-4">
         <div className="min-w-0">
           <h3 className="line-clamp-2 font-semibold leading-snug">{listing.title}</h3>
           <p className="mt-2 text-xl font-extrabold text-primary">{listing.price_czk == null ? "Cena v inzerátu" : czk(listing.price_czk)}</p>
