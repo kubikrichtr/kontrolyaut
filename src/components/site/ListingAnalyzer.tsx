@@ -38,11 +38,11 @@ const riskLabels = {
 
 const severityLabels = { low: "K ověření", medium: "Důležité", high: "Závažný signál" } as const;
 
-export function ListingAnalyzer() {
+export function ListingAnalyzer({ initialText = "", initialUrl = "", compact = false }: { initialText?: string; initialUrl?: string; compact?: boolean }) {
   const runAnalysis = useServerFn(analyzeListing);
   const [email, setEmail] = useState("");
-  const [listingText, setListingText] = useState("");
-  const [listingUrl, setListingUrl] = useState("");
+  const [listingText, setListingText] = useState(initialText);
+  const [listingUrl, setListingUrl] = useState(initialUrl);
   const [inputMode, setInputMode] = useState<"text" | "url">("text");
   const [consent, setConsent] = useState(false);
   const [analysis, setAnalysis] = useState<ListingAnalysisResult | null>(null);
@@ -101,9 +101,9 @@ export function ListingAnalyzer() {
   };
 
   return (
-    <section id="ai-analyza" className="border-y border-border bg-muted/30 py-16 md:py-24">
-      <div className="container-page">
-        <div className="mx-auto max-w-3xl text-center">
+    <section id="ai-analyza" className={compact ? "" : "border-y border-border bg-muted/30 py-16 md:py-24"}>
+      <div className={compact ? "" : "container-page"}>
+        {!compact && <div className="mx-auto max-w-3xl text-center">
           <span className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-primary">
             <Sparkles className="h-4 w-4" /> AI kontrola inzerátu
           </span>
@@ -111,9 +111,9 @@ export function ListingAnalyzer() {
           <p className="mt-4 leading-relaxed text-muted-foreground">
             Vložte text nebo odkaz na inzerát. AI najde nejasnosti, chybějící údaje a připraví konkrétní otázky pro prodávajícího.
           </p>
-        </div>
+        </div>}
 
-        <div className="mx-auto mt-10 max-w-4xl rounded-3xl border border-border bg-card p-5 shadow-xl shadow-primary/5 sm:p-8">
+        <div className={compact ? "mt-2" : "mx-auto mt-10 max-w-4xl rounded-3xl border border-border bg-card p-5 shadow-xl shadow-primary/5 sm:p-8"}>
           <form onSubmit={handleSubmit} noValidate aria-busy={isPending} className="space-y-6">
             <div className="flex gap-1 rounded-lg border border-border bg-muted p-1" role="group" aria-label="Způsob zadání inzerátu">
               <Button type="button" variant={inputMode === "text" ? "default" : "ghost"} className="min-w-0 flex-1 gap-1 px-2 text-xs sm:gap-2 sm:text-sm" aria-pressed={inputMode === "text"} disabled={isPending} onClick={() => { setInputMode("text"); setError(""); setAnalysis(null); }}>
@@ -296,7 +296,7 @@ export function ListingAnalyzer() {
                 <p className="mx-auto max-w-2xl text-sm leading-relaxed text-muted-foreground">
                   AI hodnotí pouze text inzerátu a nenahrazuje diagnostiku ani fyzickou prohlídku. Skutečný stav vozu ověří nezávislý technik přímo u prodávajícího.
                 </p>
-                <a href="#kontakt" className="btn-primary mt-5">
+                <a href={compact ? "/#kontakt" : "#kontakt"} className="btn-primary mt-5">
                   <Check className="h-4 w-4" /> Objednat nezávislou kontrolu
                 </a>
               </div>

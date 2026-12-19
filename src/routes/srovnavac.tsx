@@ -1,7 +1,11 @@
 import { useState, type FormEvent } from "react";
-import { createFileRoute, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
+import { createFileRoute, useHydrated, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
-import { CalendarDays, Car, ExternalLink, Fuel, Gauge, MapPin, Search, Settings2, TrendingDown } from "lucide-react";
+import { CalendarDays, Car, ExternalLink, Fuel, Gauge, MapPin, Search, Settings2, Sparkles, TrendingDown } from "lucide-react";
+import { ListingAnalyzer } from "@/components/site/ListingAnalyzer";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { aggregatorAnalysisText } from "@/lib/aggregator-analysis";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -77,6 +81,7 @@ function AggregatorPage() {
   const navigate = Route.useNavigate();
   const { data: overview } = useSuspenseQuery(overviewOptions);
   const { data: results } = useSuspenseQuery(resultsOptions(search));
+  const [selectedListing, setSelectedListing] = useState<AggregatorListing | null>(null);
   const [draft, setDraft] = useState(() => ({
     q: search.q ?? "", yearFrom: String(search.yearFrom ?? ""), yearTo: String(search.yearTo ?? ""),
     priceFrom: String(search.priceFrom ?? ""), priceTo: String(search.priceTo ?? ""),
@@ -154,7 +159,7 @@ function AggregatorPage() {
         <p className="mt-4 rounded-2xl border border-dashed p-8 text-center text-muted-foreground">Žádný inzerát neodpovídá zadání. Zkuste filtr uvolnit.</p>
       ) : (
         <ul className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {results.listings.map((listing) => <ListingCard key={listing.id} listing={listing} now={now} />)}
+          {results.listings.map((listing) => <ListingCard key={listing.id} listing={listing} now={now} onAnalyze={() => setSelectedListing(listing)} />)}
         </ul>
       )}
 
@@ -175,6 +180,15 @@ function AggregatorPage() {
           ))}
         </ul>
       </section>
+      <Dialog open={selectedListing !== null} onOpenChange={(open) => { if (!open) setSelectedListing(null); }}>
+        <DialogContent className="max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-3xl overflow-y-auto rounded-2xl">
+          <DialogTitle className="pr-8">AI kontrola inzerátu</DialogTitle>
+          <DialogDescription>
+            {selectedListing?.title}. Předvyplnili jsme dostupné údaje a úryvek z výpisu. Pro úplnější kontrolu doplňte celý text nebo přepněte na odkaz. Analýza začne až po zadání e-mailu a souhlasu.
+          </DialogDescription>
+          {selectedListing && <ListingAnalyzer key={selectedListing.id} compact initialText={aggregatorAnalysisText(selectedListing)} initialUrl={/^https:\/\/[^/]+\/?$/.test(selectedListing.url) ? "" : selectedListing.url} />}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -208,7 +222,8 @@ function Pick({ label, value, onChange, options, all, labels, disabled }: { labe
   );
 }
 
-function ListingCard({ listing, now }: { listing: AggregatorListing; now: Date }) {
+function ListingCard({ listing, now, onAnalyze }: { listing: AggregatorListing; now: Date; onAnalyze: () => void }) {
+  const hydrated = useHydrated();
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const days = daysOnMarket(listing, now);
   const window = removalWindowDays(listing);
@@ -262,7 +277,10 @@ function ListingCard({ listing, now }: { listing: AggregatorListing; now: Date }
             : `Zveřejněno ${day(listing.posted_on ?? listing.first_seen_at)}, v nabídce ${formatDays(days)}; naposledy ověřeno ${day(listing.last_confirmed_at)}.`}
         </p>
       </div>
-      <a href={listing.url} target="_blank" rel="noopener noreferrer nofollow" className="mt-auto inline-flex items-center justify-center gap-2 border-t px-4 py-3 text-sm font-semibold text-primary hover:bg-muted">
+      <div className="mt-auto border-t px-4 py-3">
+        <Button type="button" variant="outline" className="w-full gap-2" disabled={!hydrated} onClick={onAnalyze}><Sparkles className="h-4 w-4" aria-hidden />AI kontrola inzerátu</Button>
+      </div>
+      <a href={listing.url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center justify-center gap-2 border-t px-4 py-3 text-sm font-semibold text-primary hover:bg-muted">
         {/^https:\/\/[^/]+\/?$/.test(listing.url) ? "Nabídka z webu" : listing.removed_at ? "Původní inzerát" : "Otevřít inzerát"} — {listing.source_name}<ExternalLink className="h-4 w-4" aria-hidden />
       </a>
     </li>
