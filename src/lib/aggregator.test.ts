@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { daysOnMarket, extractVehicleFacts, formatDays, parsePriceCzk, priceTimeline, removalWindowDays, toAggregatorStats } from "./aggregator";
+import { aggregatorSearchSchema, daysOnMarket, extractVehicleFacts, formatDays, parsePriceCzk, priceTimeline, removalWindowDays, toAggregatorStats } from "./aggregator";
 import { parseCrawlInterval, sourceIsDue, canCrawlSource, RECHECKS_PER_RUN, RECHECK_AFTER_HOURS, isListingPublished, nextSautoOffset, parseBazosCategories, parseBazosListings, parseSautoListings, parseSourceList, sautoPageOffsets, sourceKind } from "./aggregator.server";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -127,6 +127,18 @@ describe("agregátor – Bazoš", () => {
 });
 
 describe("agregátor – zdroje a doba v nabídce", () => {
+  it("přijme rozsahy nájezdu, ročníku a výkonu motoru pro porovnání konkrétních vozů", () => {
+    expect(aggregatorSearchSchema.parse({ kmFrom: "50000", kmTo: "150000", yearFrom: "2018", yearTo: "2022", powerFrom: "80", powerTo: "150", fuel: "diesel" })).toMatchObject({
+      kmFrom: 50000,
+      kmTo: 150000,
+      yearFrom: 2018,
+      yearTo: 2022,
+      powerFrom: 80,
+      powerTo: 150,
+      fuel: "diesel",
+    });
+    expect(aggregatorSearchSchema.parse({ powerFrom: "", powerTo: null, fuel: "neznámé" })).toMatchObject({ powerFrom: undefined, powerTo: undefined, fuel: undefined });
+  });
   it("načítá zdroj po šesti hodinách a respektuje změnu intervalu z administrace", () => {
     for (const value of [undefined, null, "", "chyba", "0", "-1", "0.5", "169"]) expect(parseCrawlInterval(value)).toBe(6);
     expect(parseCrawlInterval("6")).toBe(6);

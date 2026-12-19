@@ -30,7 +30,10 @@ export const searchAggregator = createServerFn({ method: "GET" })
     if (data.yearTo !== undefined) query = query.lte("year", data.yearTo);
     if (data.priceFrom !== undefined) query = query.gte("price_czk", data.priceFrom);
     if (data.priceTo !== undefined) query = query.lte("price_czk", data.priceTo);
+    if (data.kmFrom !== undefined) query = query.gte("mileage_km", data.kmFrom);
     if (data.kmTo !== undefined) query = query.lte("mileage_km", data.kmTo);
+    if (data.powerFrom !== undefined) query = query.gte("power_kw", data.powerFrom);
+    if (data.powerTo !== undefined) query = query.lte("power_kw", data.powerTo);
     if (data.q) query = query.ilike("title", `%${data.q.replace(/[\\%_]/g, "\\$&")}%`);
     if (data.sort === "price_asc") query = query.order("price_czk", { ascending: true, nullsFirst: false });
     else if (data.sort === "price_desc") query = query.order("price_czk", { ascending: false, nullsFirst: false });

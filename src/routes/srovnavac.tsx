@@ -10,12 +10,13 @@ import { getAggregatorOverview, searchAggregator } from "@/lib/aggregator.functi
 
 type SearchState = {
   q?: string; brand?: string; model?: string; fuel?: string; transmission?: string;
-  yearFrom?: number; yearTo?: number; priceFrom?: number; priceTo?: number; kmTo?: number;
+  yearFrom?: number; yearTo?: number; priceFrom?: number; priceTo?: number;
+  kmFrom?: number; kmTo?: number; powerFrom?: number; powerTo?: number;
   status?: string; sort?: string; page?: number;
 };
 
 const TEXT_KEYS = ["q", "brand", "model", "fuel", "transmission", "status", "sort"] as const;
-const NUMBER_KEYS = ["yearFrom", "yearTo", "priceFrom", "priceTo", "kmTo", "page"] as const;
+const NUMBER_KEYS = ["yearFrom", "yearTo", "priceFrom", "priceTo", "kmFrom", "kmTo", "powerFrom", "powerTo", "page"] as const;
 const ALL = "__all";
 
 function readSearch(search: Record<string, unknown>): SearchState {
@@ -78,7 +79,9 @@ function AggregatorPage() {
   const { data: results } = useSuspenseQuery(resultsOptions(search));
   const [draft, setDraft] = useState(() => ({
     q: search.q ?? "", yearFrom: String(search.yearFrom ?? ""), yearTo: String(search.yearTo ?? ""),
-    priceFrom: String(search.priceFrom ?? ""), priceTo: String(search.priceTo ?? ""), kmTo: String(search.kmTo ?? ""),
+    priceFrom: String(search.priceFrom ?? ""), priceTo: String(search.priceTo ?? ""),
+    kmFrom: String(search.kmFrom ?? ""), kmTo: String(search.kmTo ?? ""),
+    powerFrom: String(search.powerFrom ?? ""), powerTo: String(search.powerTo ?? ""),
   }));
 
   const update = (patch: SearchState, drop: Array<keyof SearchState> = []) => {
@@ -96,7 +99,7 @@ function AggregatorPage() {
     const patch: SearchState = {};
     const drop: Array<keyof SearchState> = [];
     if (draft.q.trim()) patch.q = draft.q.trim(); else drop.push("q");
-    for (const key of ["yearFrom", "yearTo", "priceFrom", "priceTo", "kmTo"] as const) {
+    for (const key of ["yearFrom", "yearTo", "priceFrom", "priceTo", "kmFrom", "kmTo", "powerFrom", "powerTo"] as const) {
       const value = Number(draft[key]);
       if (draft[key].trim() && Number.isFinite(value) && value >= 0) patch[key] = Math.trunc(value); else drop.push(key);
     }
@@ -130,11 +133,14 @@ function AggregatorPage() {
           <Field label="Hledat v názvu" id="agg-q"><Input id="agg-q" value={draft.q} onChange={(event) => setDraft({ ...draft, q: event.target.value })} placeholder="např. Octavia Combi" maxLength={80} /></Field>
           <Pick label="Značka" value={search.brand} onChange={(value) => select("brand", value)} options={brands} all="Všechny značky" />
           <Pick label="Model" value={search.model} onChange={(value) => select("model", value)} options={models} all={search.brand ? "Všechny modely" : "Nejdřív vyberte značku"} disabled={!models.length} />
-          <Pick label="Palivo" value={search.fuel} onChange={(value) => select("fuel", value)} options={[...FUELS]} all="Jakékoli" />
+          <Pick label="Palivo" value={search.fuel} onChange={(value) => select("fuel", value)} options={[...FUELS]} all="Jakékoli palivo" />
           <Pick label="Převodovka" value={search.transmission} onChange={(value) => select("transmission", value)} options={[...TRANSMISSIONS]} all="Jakákoli" />
-          <Field label="Rok od" id="agg-year-from"><Input id="agg-year-from" inputMode="numeric" value={draft.yearFrom} onChange={(event) => setDraft({ ...draft, yearFrom: event.target.value })} /></Field>
-          <Field label="Rok do" id="agg-year-to"><Input id="agg-year-to" inputMode="numeric" value={draft.yearTo} onChange={(event) => setDraft({ ...draft, yearTo: event.target.value })} /></Field>
-          <Field label="Nájezd do (km)" id="agg-km"><Input id="agg-km" inputMode="numeric" value={draft.kmTo} onChange={(event) => setDraft({ ...draft, kmTo: event.target.value })} /></Field>
+          <Field label="Rok od" id="agg-year-from"><Input id="agg-year-from" inputMode="numeric" placeholder="např. 2018" value={draft.yearFrom} onChange={(event) => setDraft({ ...draft, yearFrom: event.target.value })} /></Field>
+          <Field label="Rok do" id="agg-year-to"><Input id="agg-year-to" inputMode="numeric" placeholder="např. 2022" value={draft.yearTo} onChange={(event) => setDraft({ ...draft, yearTo: event.target.value })} /></Field>
+          <Field label="Nájezd od (km)" id="agg-km-from"><Input id="agg-km-from" inputMode="numeric" placeholder="např. 50000" value={draft.kmFrom} onChange={(event) => setDraft({ ...draft, kmFrom: event.target.value })} /></Field>
+          <Field label="Nájezd do (km)" id="agg-km"><Input id="agg-km" inputMode="numeric" placeholder="např. 150000" value={draft.kmTo} onChange={(event) => setDraft({ ...draft, kmTo: event.target.value })} /></Field>
+          <Field label="Výkon motoru od (kW)" id="agg-power-from"><Input id="agg-power-from" inputMode="numeric" placeholder="např. 80" value={draft.powerFrom} onChange={(event) => setDraft({ ...draft, powerFrom: event.target.value })} /></Field>
+          <Field label="Výkon motoru do (kW)" id="agg-power-to"><Input id="agg-power-to" inputMode="numeric" placeholder="např. 150" value={draft.powerTo} onChange={(event) => setDraft({ ...draft, powerTo: event.target.value })} /></Field>
           <Field label="Cena od (Kč)" id="agg-price-from"><Input id="agg-price-from" inputMode="numeric" value={draft.priceFrom} onChange={(event) => setDraft({ ...draft, priceFrom: event.target.value })} /></Field>
           <Field label="Cena do (Kč)" id="agg-price-to"><Input id="agg-price-to" inputMode="numeric" value={draft.priceTo} onChange={(event) => setDraft({ ...draft, priceTo: event.target.value })} /></Field>
           <Pick label="Stav inzerátu" value={removed ? "removed" : "active"} onChange={(value) => select("status", value)} options={["active", "removed"]} labels={{ active: "V nabídce", removed: "Stažené (pravděpodobně prodané)" }} />
