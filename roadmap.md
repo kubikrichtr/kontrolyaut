@@ -8,7 +8,10 @@ Agregátor autobazarů na /srovnavac (skrytý, bez odkazu v nabídce, noindex):
 - [x] Vyhledávání na /srovnavac a přehled cen a doby prodeje; ověřeno v prohlížeči i na mobilu.
 - [x] Průměrná inzerovaná cena a průměrná doba do stažení vedle mediánů; přepočet podle značky a modelu, ověřeno vůči databázovým datům i v prohlížeči.
 - [x] Doba prodeje ze skutečných dat: od zveřejnění u zdroje do zmizení (střed mezi dvěma kontrolami); Bazoš pozná smazání podle přesměrování na hledání, Sauto podle stavu inzerátu.
-- [ ] Čeká na úpravu v projektu CARS-EU: položka nastavení `aggregator_sources` (seznam adres) v Kontroly aut — Nastavení; do té doby se používají výchozí zdroje Bazoš a Sauto.
+- [ ] V administraci CARS-EU přidat do existujícího seznamu `aggregator_sources` také https://www.tipcars.com/; prázdný seznam používá výchozí Bazoš, Sauto a čekající TipCars.
 - [x] Druhý zdroj https://www.sauto.cz/: veřejný výpis, parametry, pokračování stránkování a ověření; první načtení 240 inzerátů, zobrazení ověřeno na počítači i telefonu.
-- [ ] Zpřesnit parametry (rok, nájezd, model) čtením detailu inzerátu — nyní jen z názvu a krátkého popisu.
+- [x] Zrychlit ověřování: 30 inzerátů na běh místo 24; další kontrola možná po 12 hodinách místo 20. Čekající zdroje neblokují rotaci funkčních zdrojů.
+- [x] Četnost: každý funkční zdroj nejdříve po 6 hodinách. Hodinový plán kontroluje připravenost, ale předčasně nestahuje; čte konfigurační klíč `aggregator_interval_hours` z CARS-EU (1–168 hodin, výchozí 6).
+- [ ] V projektu CARS-EU přidat `aggregator_interval_hours = 6`, popisek „Interval načítání inzerátů (hodiny)“, do skupiny Srovnávač. Tento chat má k CARS-EU jen čtecí přístup.
+- [ ] TipCars přidaný jako čekající zdroj; skutečný import čeká na schválený XML-export a jeho dokumentaci/přístup. Přímý web vrací ochranu 403.
 - [ ] Zveřejnění na kontrolyaut.cz/srovnavac čeká na výslovný pokyn k publikování; hodinové načítání na ostrém webu poběží až po něm.

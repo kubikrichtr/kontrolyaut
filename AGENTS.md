@@ -20,3 +20,4 @@
 - Sale duration runs from the source's posting date to the midpoint between the last check that found the ad and the first that did not; unclear checks only move the ad to the back of the re-check queue.
 
 - Sauto aggregator uses its public passenger-car search JSON with bounded pages, two fresh pages and a persisted background cursor; re-check details through the item API so HTML login redirects do not hide removals.
+- TipCars remains a pending XML-export integration until approved access is provided; pending sources never consume the round-robin crawler turn, so they cannot slow supported sources.

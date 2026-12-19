@@ -7,11 +7,23 @@ import { CARS_EU_ANON, CARS_EU_URL } from "./settings.server";
 // One scheduled run stays well under the hosting limit on outgoing requests.
 const TARGETS_PER_RUN = 3;
 const PAGES_PER_TARGET = 2;
-const RECHECKS_PER_RUN = 24;
-const RECHECK_AFTER_HOURS = 20;
+export const RECHECKS_PER_RUN = 30;
+export const RECHECK_AFTER_HOURS = 12;
 const MAX_HTML_BYTES = 2_000_000;
-const DEFAULT_SOURCES = ["https://auto.bazos.cz/", "https://www.sauto.cz/"];
+const DEFAULT_SOURCES = ["https://auto.bazos.cz/", "https://www.sauto.cz/", "https://www.tipcars.com/"];
+export const TIPCARS_PENDING_STATUS = "Čeká na schválený přístup k XML-exportu TipCars; inzeráty se zatím nenačítají";
 const SETTINGS_KEY = "aggregator_sources";
+const INTERVAL_KEY = "aggregator_interval_hours";
+
+export function parseCrawlInterval(value: string | null | undefined): number {
+  const hours = Number(value);
+  return Number.isInteger(hours) && hours >= 1 && hours <= 168 ? hours : 6;
+}
+
+export function sourceIsDue(lastRunAt: string | null, hours: number, now: number): boolean {
+  const last = lastRunAt ? Date.parse(lastRunAt) : NaN;
+  return !Number.isFinite(last) || now - last >= hours * 3_600_000;
+}
 
 type Db = SupabaseClient<Database>;
 
@@ -36,9 +48,14 @@ export type ParsedListing = {
 
 const clean = (value: string | null | undefined) => (value ?? "").replace(/\s+/g, " ").trim();
 
-export function sourceKind(url: string): "bazos" | "sauto" | "unsupported" {
+export function sourceKind(url: string): "bazos" | "sauto" | "tipcars" | "unsupported" {
   const host = new URL(url).hostname;
-  return host === "auto.bazos.cz" ? "bazos" : ["sauto.cz", "www.sauto.cz"].includes(host) ? "sauto" : "unsupported";
+  return host === "auto.bazos.cz" ? "bazos" : ["sauto.cz", "www.sauto.cz"].includes(host) ? "sauto" : ["tipcars.com", "www.tipcars.com"].includes(host) ? "tipcars" : "unsupported";
+}
+
+/** Pending integrations must not consume a turn meant for a working crawler. */
+export function canCrawlSource(kind: string): boolean {
+  return kind === "bazos" || kind === "sauto";
 }
 
 /** Splits the admin-entered list into valid HTTPS addresses; anything else is dropped. */
@@ -218,6 +235,7 @@ export async function isListingPublished(url: string, host: string): Promise<boo
     const target = new URL(url);
     if (target.hostname !== host) return null;
     const kind = sourceKind(url);
+    if (!canCrawlSource(kind)) return null;
     const id = /\/(\d+)$/.exec(target.pathname)?.[1];
     const checkUrl = kind === "sauto" && id ? `https://${host}/api/v1/items/${id}` : url;
     const response = await fetch(checkUrl, { redirect: "manual", signal: AbortSignal.timeout(10_000), headers: { Accept: kind === "sauto" ? "application/json" : "text/html", "User-Agent": "Mozilla/5.0 (compatible; kontrolyaut.cz srovnavac)" } });
@@ -236,19 +254,19 @@ export async function isListingPublished(url: string, host: string): Promise<boo
   } catch { return null; }
 }
 
-async function readConfiguredSources(): Promise<string[]> {
+async function readConfiguredSources(): Promise<{ urls: string[]; intervalHours: number }> {
   try {
-    const response = await fetch(`${CARS_EU_URL}/rest/v1/ka_settings?select=value&key=eq.${SETTINGS_KEY}`, { headers: { apikey: CARS_EU_ANON, Authorization: `Bearer ${CARS_EU_ANON}` }, signal: AbortSignal.timeout(10_000) });
+    const response = await fetch(`${CARS_EU_URL}/rest/v1/ka_settings?select=key,value&key=in.(${SETTINGS_KEY},${INTERVAL_KEY})`, { headers: { apikey: CARS_EU_ANON, Authorization: `Bearer ${CARS_EU_ANON}` }, signal: AbortSignal.timeout(10_000) });
     if (!response.ok) {
       console.error(`aggregator sources read failed [${response.status}]: ${await response.text()}`);
-      return DEFAULT_SOURCES;
+      return { urls: DEFAULT_SOURCES, intervalHours: 6 };
     }
-    const rows = (await response.json()) as Array<{ value: string | null }>;
-    const urls = parseSourceList(rows[0]?.value);
-    return urls.length ? urls : DEFAULT_SOURCES;
+    const rows = (await response.json()) as Array<{ key: string; value: string | null }>;
+    const urls = parseSourceList(rows.find((row) => row.key === SETTINGS_KEY)?.value);
+    return { urls: urls.length ? urls : DEFAULT_SOURCES, intervalHours: parseCrawlInterval(rows.find((row) => row.key === INTERVAL_KEY)?.value) };
   } catch (error) {
     console.error("aggregator sources read error", error);
-    return DEFAULT_SOURCES;
+    return { urls: DEFAULT_SOURCES, intervalHours: 6 };
   }
 }
 
@@ -257,9 +275,11 @@ function fail(step: string, error: { message: string } | null): void {
 }
 
 export async function runAggregator(db: Db): Promise<{ source: string | null; status: string }> {
-  const urls = await readConfiguredSources();
+  const { urls, intervalHours } = await readConfiguredSources();
   const upsert = await db.from("aggregator_sources").upsert(
-    urls.map((url) => ({ url, name: sourceKind(url) === "bazos" ? "Bazoš" : sourceKind(url) === "sauto" ? "Sauto" : new URL(url).hostname.replace(/^www\./, ""), kind: sourceKind(url), active: true })),
+    urls.map((url) => ({ url, name: sourceKind(url) === "bazos" ? "Bazoš" : sourceKind(url) === "sauto" ? "Sauto" : sourceKind(url) === "tipcars" ? "TipCars" : new URL(url).hostname.replace(/^www\./, ""), kind: sourceKind(url), active: true,
+      ...(!canCrawlSource(sourceKind(url)) ? { last_status: sourceKind(url) === "tipcars" ? TIPCARS_PENDING_STATUS : "Tento web zatím neumíme načítat" } : {}),
+    })),
     { onConflict: "url" },
   );
   fail("sources upsert", upsert.error);
@@ -268,8 +288,9 @@ export async function runAggregator(db: Db): Promise<{ source: string | null; st
   const removed = (all.data ?? []).filter((row) => row.active && !urls.includes(row.url)).map((row) => row.id);
   if (removed.length) fail("sources deactivate", (await db.from("aggregator_sources").update({ active: false }).in("id", removed)).error);
 
-  const source = (all.data ?? []).find((row) => urls.includes(row.url));
-  if (!source) return { source: null, status: "Žádný zdroj" };
+  const source = (all.data ?? []).find((row) => urls.includes(row.url) && canCrawlSource(row.kind));
+  if (!source) return { source: null, status: "Žádný zdroj připravený k načítání" };
+  if (!sourceIsDue(source.last_run_at, intervalHours, Date.now())) return { source: null, status: `Další načítání po ${intervalHours} hodinách od posledního běhu zdroje` };
   const finish = async (status: string) => {
     fail("source status", (await db.from("aggregator_sources").update({ last_run_at: new Date().toISOString(), last_status: status }).eq("id", source.id)).error);
     return { source: source.url, status };

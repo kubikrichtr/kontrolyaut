@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { daysOnMarket, extractVehicleFacts, formatDays, parsePriceCzk, priceTimeline, removalWindowDays, toAggregatorStats } from "./aggregator";
-import { isListingPublished, nextSautoOffset, parseBazosCategories, parseBazosListings, parseSautoListings, parseSourceList, sautoPageOffsets, sourceKind } from "./aggregator.server";
+import { parseCrawlInterval, sourceIsDue, canCrawlSource, RECHECKS_PER_RUN, RECHECK_AFTER_HOURS, isListingPublished, nextSautoOffset, parseBazosCategories, parseBazosListings, parseSautoListings, parseSourceList, sautoPageOffsets, sourceKind } from "./aggregator.server";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -127,10 +127,35 @@ describe("agregátor – Bazoš", () => {
 });
 
 describe("agregátor – zdroje a doba v nabídce", () => {
+  it("načítá zdroj po šesti hodinách a respektuje změnu intervalu z administrace", () => {
+    for (const value of [undefined, null, "", "chyba", "0", "-1", "0.5", "169"]) expect(parseCrawlInterval(value)).toBe(6);
+    expect(parseCrawlInterval("6")).toBe(6);
+    expect(parseCrawlInterval("12")).toBe(12);
+    const last = "2026-12-19T00:00:00Z";
+    expect(sourceIsDue(last, 6, Date.parse("2026-12-19T05:59:59Z"))).toBe(false);
+    expect(sourceIsDue(last, 6, Date.parse("2026-12-19T06:00:00Z"))).toBe(true);
+    expect(sourceIsDue(last, 12, Date.parse("2026-12-19T06:00:00Z"))).toBe(false);
+    expect(sourceIsDue(null, 6, Date.parse(last))).toBe(true);
+  });
   it("ze zadaného seznamu přijme jen HTTPS adresy a pozná podporovaný web", () => {
     expect(parseSourceList("https://auto.bazos.cz\nhttp://nebezpecne.cz, ftp://x.cz; https://user:pw@a.cz/ https://www.tipcars.com/?a=1#b")).toEqual(["https://auto.bazos.cz/", "https://www.tipcars.com/"]);
     expect(sourceKind("https://auto.bazos.cz/")).toBe("bazos");
-    expect(sourceKind("https://www.tipcars.com/")).toBe("unsupported");
+    expect(sourceKind("https://www.tipcars.com/")).toBe("tipcars");
+    expect(sourceKind("https://tipcars.com/")).toBe("tipcars");
+    expect(sourceKind("https://www.tipcars.com.evil.test/")).toBe("unsupported");
+  });
+  it("čekající TipCars nezpomaluje funkční zdroje a neověřuje se bez exportu", async () => {
+    expect(["bazos", "sauto", "tipcars", "unsupported"].filter(canCrawlSource)).toEqual(["bazos", "sauto"]);
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await isListingPublished("https://www.tipcars.com/skoda/", "www.tipcars.com")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("zvyšuje dávku kontrol o čtvrtinu a umožní další kontrolu po 12 hodinách", () => {
+    expect(RECHECKS_PER_RUN).toBe(30);
+    expect(RECHECK_AFTER_HOURS).toBe(12);
+    // Six search requests plus thirty rechecks leave room for database operations.
+    expect(RECHECKS_PER_RUN + sautoPageOffsets(0).length).toBeLessThanOrEqual(36);
   });
   it("počítá dobu v nabídce od data vložení do stažení", () => {
     expect(daysOnMarket({ posted_on: "2026-12-01", first_seen_at: "2026-12-10T10:00:00Z", removed_at: "2026-12-15T12:00:00Z" }, new Date("2026-12-18T00:00:00Z"))).toBe(14);
