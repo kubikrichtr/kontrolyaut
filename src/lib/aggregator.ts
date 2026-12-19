@@ -161,7 +161,12 @@ export type AggregatorListing = {
   locality: string | null;
   posted_on: string | null;
   first_seen_at: string;
+  /** Estimated moment the ad disappeared: midway between the two checks below. */
   removed_at: string | null;
+  /** Last check that still found the ad at its source. */
+  last_confirmed_at: string;
+  /** First check that found it gone. */
+  removal_detected_at: string | null;
   status: string;
   source_name: string;
   price_history: PricePoint[];
@@ -213,7 +218,13 @@ export type AggregatorResults = {
   stats: AggregatorStats;
 };
 
-/** Days an ad has been (or was) on offer, from its posting date when the source states one. */
+/** Whole days between the last check that still found the ad and the first that did not; the removal lies inside. */
+export function removalWindowDays(listing: Pick<AggregatorListing, "last_confirmed_at" | "removal_detected_at">): number | null {
+  if (!listing.removal_detected_at) return null;
+  return Math.max(0, Math.ceil((Date.parse(listing.removal_detected_at) - Date.parse(listing.last_confirmed_at)) / 86_400_000));
+}
+
+/** Days from the posting date the source states (else our first sighting) to the ad's disappearance, or to now while it is on offer. */
 export function daysOnMarket(listing: Pick<AggregatorListing, "posted_on" | "first_seen_at" | "removed_at">, now: Date): number {
   const start = new Date(listing.posted_on ?? listing.first_seen_at).getTime();
   const end = listing.removed_at ? new Date(listing.removed_at).getTime() : now.getTime();

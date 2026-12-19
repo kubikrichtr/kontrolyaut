@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { daysOnMarket, extractVehicleFacts, formatDays, parsePriceCzk, priceTimeline, toAggregatorStats } from "./aggregator";
+import { daysOnMarket, extractVehicleFacts, formatDays, parsePriceCzk, priceTimeline, removalWindowDays, toAggregatorStats } from "./aggregator";
 import { isListingPublished, nextSautoOffset, parseBazosCategories, parseBazosListings, parseSautoListings, parseSourceList, sautoPageOffsets, sourceKind } from "./aggregator.server";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -52,7 +52,12 @@ describe("agregátor – Sauto", () => {
     expect(fetchMock.mock.calls[0]?.[0]).toBe("https://www.sauto.cz/api/v1/items/211456803");
     for (const status of [410, 200, 302, 403, 500]) {
       fetchMock.mockResolvedValueOnce(new Response(null, { status }));
-      expect(await isListingPublished(url, "www.sauto.cz")).toBe(status === 410 ? false : status === 200 ? true : null);
+      expect(await isListingPublished(url, "www.sauto.cz")).toBe(status === 410 ? false : null);
+    }
+    // Sauto answers 200 for a deactivated ad too; only its status field says whether it is still on offer.
+    for (const [state, expected] of [["active", true], ["inactive", false], [undefined, null]] as const) {
+      fetchMock.mockResolvedValueOnce(Response.json({ status_code: 200, result: { id: 211456803, ...(state ? { status: state } : {}) } }));
+      expect(await isListingPublished(url, "www.sauto.cz")).toBe(expected);
     }
     fetchMock.mockRejectedValueOnce(new Error("Network"));
     expect(await isListingPublished(url, "www.sauto.cz")).toBeNull();
@@ -68,6 +73,32 @@ const card = (id: string, title: string, popis: string, price: string) => `<div 
 <div class="inzeratyakce"><span onclick="odeslatakci('rating','1','2','Josef+Prodejce');">Ohodnotit uživatele</span></div></div>`;
 
 describe("agregátor – Bazoš", () => {
+  it("smazaný inzerát pozná podle přesměrování na hledání, změněný název nepočítá jako zmizení", async () => {
+    const url = "https://auto.bazos.cz/inzerat/227899023/dacia-duster.php";
+    const answer = (status: number, location?: string) => new Response(null, { status, ...(location ? { headers: { location } } : {}) });
+    const cases: Array<[Response, boolean | null]> = [
+      [answer(200), true],
+      [answer(301, "https://auto.bazos.cz/inzeraty/dacia-duster/"), false],
+      [answer(301, "/inzeraty/dacia-duster/"), false],
+      [answer(410), false],
+      [answer(404), null],
+      [answer(301, "https://auto.bazos.cz/inzerat/227899023/jiny-nazev.php"), null],
+      [answer(301, "https://jinde.example/inzeraty/dacia-duster/"), null],
+      [answer(503), null],
+    ];
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    for (const [response, expected] of cases) {
+      fetchMock.mockResolvedValueOnce(response);
+      expect(await isListingPublished(url, "auto.bazos.cz")).toBe(expected);
+    }
+  });
+  it("uvádí, mezi kterými kontrolami inzerát zmizel", () => {
+    expect(removalWindowDays({ last_confirmed_at: "2026-12-10T08:00:00Z", removal_detected_at: null })).toBeNull();
+    expect(removalWindowDays({ last_confirmed_at: "2026-12-10T08:00:00Z", removal_detected_at: "2026-12-12T20:00:00Z" })).toBe(3);
+    // Doba prodeje: od data zveřejnění u zdroje do středu mezi oběma kontrolami.
+    expect(daysOnMarket({ posted_on: "2026-12-01", first_seen_at: "2026-12-09T00:00:00Z", removed_at: "2026-12-11T14:00:00Z" }, new Date("2026-12-30T00:00:00Z"))).toBe(10);
+  });
   it("načte z výpisu cenu, lokalitu, datum a parametry vozu bez jména prodejce", () => {
     const rows = parseBazosListings(card("227888887", "Mazda CX-5 2.0i 4x4 118 kW MANUÁL 1.MAJITEL", "BENZIN AWD, r.v. 2016, najeto 142 000 km, STK do 2028", "270 000 Kč"), "https://auto.bazos.cz/mazda/", "Mazda", 2026);
     expect(rows).toHaveLength(1);

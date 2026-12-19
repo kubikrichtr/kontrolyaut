@@ -16,6 +16,7 @@
 - Sauto detail imports use its public same-host item JSON endpoint with ID matching and explicitly selected vehicle fields; never follow Seznam login redirects or include seller contact/profile data in analysis.
 - The /srovnavac aggregator reads its source list from the CARS-EU `ka_settings` key `aggregator_sources` (shared admin), while listings, price history and crawl state live in this project's database; public pages only read them through anon SELECT policies.
 - Aggregator crawling runs only in the cron-authenticated `/api/public/aggregator-sync` route with a fixed per-run budget of pages and re-checks, because one Worker invocation has a hard cap on outgoing requests; write through the service-role-only SQL functions in one call per batch.
-- Aggregator rows never include seller names or contact details, and a listing counts as withdrawn only when its source answers 404/410, so network errors never fake a sale.
+- Aggregator rows never include seller names or contact details, and a listing counts as withdrawn only on the source's own signal (410, Sauto 404 or non-active item status, Bazoš redirect to its `/inzeraty/` search), so network errors, logins and renamed ads never fake a sale.
+- Sale duration runs from the source's posting date to the midpoint between the last check that found the ad and the first that did not; unclear checks only move the ad to the back of the re-check queue.
 
 - Sauto aggregator uses its public passenger-car search JSON with bounded pages, two fresh pages and a persisted background cursor; re-check details through the item API so HTML login redirects do not hide removals.

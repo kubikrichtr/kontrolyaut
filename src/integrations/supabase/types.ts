@@ -24,6 +24,7 @@ export type Database = {
           id: string
           image_url: string | null
           last_checked_at: string
+          last_confirmed_at: string
           last_seen_at: string
           locality: string | null
           mileage_km: number | null
@@ -32,6 +33,7 @@ export type Database = {
           posted_on: string | null
           power_kw: number | null
           price_czk: number | null
+          removal_detected_at: string | null
           removed_at: string | null
           snippet: string | null
           source_id: string
@@ -51,6 +53,7 @@ export type Database = {
           id?: string
           image_url?: string | null
           last_checked_at?: string
+          last_confirmed_at?: string
           last_seen_at?: string
           locality?: string | null
           mileage_km?: number | null
@@ -59,6 +62,7 @@ export type Database = {
           posted_on?: string | null
           power_kw?: number | null
           price_czk?: number | null
+          removal_detected_at?: string | null
           removed_at?: string | null
           snippet?: string | null
           source_id: string
@@ -77,6 +81,7 @@ export type Database = {
           id?: string
           image_url?: string | null
           last_checked_at?: string
+          last_confirmed_at?: string
           last_seen_at?: string
           locality?: string | null
           mileage_km?: number | null
@@ -85,6 +90,7 @@ export type Database = {
           posted_on?: string | null
           power_kw?: number | null
           price_czk?: number | null
+          removal_detected_at?: string | null
           removed_at?: string | null
           snippet?: string | null
           source_id?: string
@@ -463,7 +469,7 @@ export type Database = {
         Returns: number
       }
       aggregator_mark_checked: {
-        Args: { p_alive: string[]; p_gone: string[] }
+        Args: { p_alive: string[]; p_gone: string[]; p_unknown?: string[] }
         Returns: undefined
       }
       aggregator_market_stats: {

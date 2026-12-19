@@ -188,7 +188,11 @@ async function fetchSourcePage(url: string, host: string, json = false): Promise
     await response.body?.cancel();
     throw new Error(`Source answered ${response.status}`);
   }
-  const reader = response.body.getReader();
+  return readBounded(response.body);
+}
+
+async function readBounded(body: ReadableStream<Uint8Array>): Promise<string> {
+  const reader = body.getReader();
   const decoder = new TextDecoder();
   let html = "";
   let bytes = 0;
@@ -204,16 +208,31 @@ async function fetchSourcePage(url: string, host: string, json = false): Promise
   return html + decoder.decode();
 }
 
-/** true = still published, false = withdrawn, null = could not tell. */
+/**
+ * true = the source still shows the ad, false = the source itself says it is gone, null = could not tell.
+ * Bazoš sends a deleted ad to its keyword search and answers 404 when only the title changed;
+ * Sauto keeps answering 200 for an ad it has deactivated, so its status field decides.
+ */
 export async function isListingPublished(url: string, host: string): Promise<boolean | null> {
   try {
-    if (new URL(url).hostname !== host) return null;
-    const id = /\/(\d+)$/.exec(new URL(url).pathname)?.[1];
-    const checkUrl = sourceKind(url) === "sauto" && id ? `https://${host}/api/v1/items/${id}` : url;
-    const response = await fetch(checkUrl, { redirect: "manual", signal: AbortSignal.timeout(10_000), headers: { Accept: "text/html", "User-Agent": "Mozilla/5.0 (compatible; kontrolyaut.cz srovnavac)" } });
+    const target = new URL(url);
+    if (target.hostname !== host) return null;
+    const kind = sourceKind(url);
+    const id = /\/(\d+)$/.exec(target.pathname)?.[1];
+    const checkUrl = kind === "sauto" && id ? `https://${host}/api/v1/items/${id}` : url;
+    const response = await fetch(checkUrl, { redirect: "manual", signal: AbortSignal.timeout(10_000), headers: { Accept: kind === "sauto" ? "application/json" : "text/html", "User-Agent": "Mozilla/5.0 (compatible; kontrolyaut.cz srovnavac)" } });
+    const { status } = response;
+    if (status === 200 && kind === "sauto" && response.body) {
+      const state = object(object(JSON.parse(await readBounded(response.body)))["result"])["status"];
+      return state === "active" ? true : typeof state === "string" && state ? false : null;
+    }
     await response.body?.cancel();
-    if (response.status === 410 || response.status === 404) return false;
-    return response.status === 200 ? true : null;
+    if (status === 410 || (status === 404 && kind !== "bazos")) return false;
+    if (kind === "bazos" && (status === 301 || status === 302)) {
+      const next = new URL(response.headers.get("location") ?? "", checkUrl);
+      return next.hostname === host && next.pathname.startsWith("/inzeraty/") ? false : null;
+    }
+    return status === 200 && kind !== "sauto" ? true : null;
   } catch { return null; }
 }
 
@@ -308,15 +327,17 @@ export async function runAggregator(db: Db): Promise<{ source: string | null; st
     fail("recheck read", due.error);
     const alive: string[] = [];
     const gone: string[] = [];
+    // An unclear answer goes to the back of the queue so it cannot block the ads behind it.
+    const unknown: string[] = [];
     // The host allows only a handful of requests in flight at once.
     for (let start = 0; start < (due.data ?? []).length; start += 6) {
       const batch = (due.data ?? []).slice(start, start + 6);
       const states = await Promise.all(batch.map((listing) => isListingPublished(listing.url, host)));
-      batch.forEach((listing, index) => { if (states[index] === true) alive.push(listing.id); else if (states[index] === false) gone.push(listing.id); });
+      batch.forEach((listing, index) => (states[index] === true ? alive : states[index] === false ? gone : unknown).push(listing.id));
     }
-    if (alive.length || gone.length) fail("recheck write", (await db.rpc("aggregator_mark_checked", { p_alive: alive, p_gone: gone })).error);
+    if (alive.length || gone.length || unknown.length) fail("recheck write", (await db.rpc("aggregator_mark_checked", { p_alive: alive, p_gone: gone, p_unknown: unknown })).error);
 
-    return finish(`Načteno ${rows.size} inzerátů (${ingest.data ?? 0} nových), ověřeno ${alive.length + gone.length}, staženo ${gone.length}`);
+    return finish(`Načteno ${rows.size} inzerátů (${ingest.data ?? 0} nových), ověřeno ${alive.length + gone.length}, zmizelo ${gone.length}, nejasných ${unknown.length}`);
   } catch (error) {
     console.error("aggregator run failed", error);
     await finish("Načtení se nezdařilo, zkusíme to při dalším běhu");

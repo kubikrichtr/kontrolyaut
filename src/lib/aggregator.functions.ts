@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { PAGE_SIZE, aggregatorSearchSchema, toAggregatorStats, type AggregatorListing, type AggregatorOverview, type AggregatorResults, type PricePoint } from "./aggregator";
 import { publicDb } from "./aggregator.server";
 
-const COLUMNS = "id, url, title, snippet, image_url, brand, model, year, mileage_km, fuel, transmission, power_kw, price_czk, first_price_czk, locality, posted_on, first_seen_at, removed_at, status, aggregator_sources(name)";
+const COLUMNS = "id, url, title, snippet, image_url, brand, model, year, mileage_km, fuel, transmission, power_kw, price_czk, first_price_czk, locality, posted_on, first_seen_at, removed_at, last_confirmed_at, removal_detected_at, status, aggregator_sources(name)";
 
 export const getAggregatorOverview = createServerFn({ method: "GET" }).handler(async (): Promise<AggregatorOverview> => {
   const db = publicDb();

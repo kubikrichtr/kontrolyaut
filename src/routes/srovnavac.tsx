@@ -5,7 +5,7 @@ import { CalendarDays, Car, ExternalLink, Fuel, Gauge, MapPin, Search, Settings2
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { FUELS, PAGE_SIZE, TRANSMISSIONS, daysOnMarket, formatDays, priceTimeline, type AggregatorListing } from "@/lib/aggregator";
+import { FUELS, PAGE_SIZE, TRANSMISSIONS, daysOnMarket, formatDays, priceTimeline, removalWindowDays, type AggregatorListing } from "@/lib/aggregator";
 import { getAggregatorOverview, searchAggregator } from "@/lib/aggregator.functions";
 
 type SearchState = {
@@ -120,10 +120,10 @@ function AggregatorPage() {
       <section aria-label="Přehled trhu" className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label={`Aktuálně v nabídce — ${scope}`} value={results.stats.activeCount.toLocaleString("cs-CZ")} />
         <Stat label="Průměrná inzerovaná cena" value={czk(results.stats.averagePrice)} hint={`Medián (běžná cena): ${czk(results.stats.medianPrice)}`} />
-        <Stat label="Průměrná doba do stažení" value={results.stats.averageDays == null ? "zatím málo dat" : formatDays(results.stats.averageDays)} hint={`Medián: ${results.stats.medianDays == null ? "zatím málo dat" : formatDays(results.stats.medianDays)} · stažených inzerátů: ${results.stats.removedCount.toLocaleString("cs-CZ")}`} />
+        <Stat label="Průměrná doba prodeje" value={results.stats.averageDays == null ? "zatím málo dat" : formatDays(results.stats.averageDays)} hint={`Medián: ${results.stats.medianDays == null ? "zatím málo dat" : formatDays(results.stats.medianDays)} · zmizelých inzerátů: ${results.stats.removedCount.toLocaleString("cs-CZ")}`} />
         <Stat label="Obvyklá poslední cena stažených" value={results.stats.medianRemovedPrice == null ? "zatím málo dat" : czk(results.stats.medianRemovedPrice)} />
       </section>
-      <p className="mt-3 text-xs text-muted-foreground">Po výběru značky a modelu se průměr i medián přepočítají jen za vybraný typ vozu. Stažení inzerátu bereme jako pravděpodobný prodej; skutečně zaplacenou cenu inzerát neuvádí.</p>
+      <p className="mt-3 text-xs text-muted-foreground">Po výběru značky a modelu se průměr i medián přepočítají jen za vybraný typ vozu. Doba prodeje se počítá ze skutečných dat: od data zveřejnění, které uvádí inzerát, do jeho zmizení ze zdrojového webu. Zmizení zjišťujeme opakovanou kontrolou, proto u každého vozu uvádíme, mezi kterými dvěma kontrolami k němu došlo. Zaplacenou cenu inzerát neuvádí.</p>
 
       <form onSubmit={submit} className="mt-8 rounded-2xl border bg-card p-5 shadow-sm">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -205,6 +205,7 @@ function Pick({ label, value, onChange, options, all, labels, disabled }: { labe
 function ListingCard({ listing, now }: { listing: AggregatorListing; now: Date }) {
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const days = daysOnMarket(listing, now);
+  const window = removalWindowDays(listing);
   const steps = priceTimeline(listing.price_history);
   const shown = steps.slice(-5);
   const drop = listing.first_price_czk && listing.price_czk && listing.price_czk < listing.first_price_czk ? listing.first_price_czk - listing.price_czk : 0;
@@ -251,8 +252,8 @@ function ListingCard({ listing, now }: { listing: AggregatorListing; now: Date }
         {steps.length === 1 && <p className="mt-1 text-xs text-muted-foreground">Od prvního načtení beze změny.</p>}
         <p className="mt-2 text-xs text-muted-foreground">
           {listing.removed_at
-            ? `Staženo ${day(listing.removed_at)}, v nabídce bylo ${formatDays(days)} (sledujeme od ${day(listing.first_seen_at)}).`
-            : `V nabídce ${formatDays(days)}, sledujeme od ${day(listing.first_seen_at)}.`}
+            ? `Zveřejněno ${day(listing.posted_on ?? listing.first_seen_at)}, zmizelo ${window === 0 || !listing.removal_detected_at ? day(listing.removed_at) : `mezi ${day(listing.last_confirmed_at)} a ${day(listing.removal_detected_at)}`} — prodej trval přibližně ${formatDays(days)}.`
+            : `Zveřejněno ${day(listing.posted_on ?? listing.first_seen_at)}, v nabídce ${formatDays(days)}; naposledy ověřeno ${day(listing.last_confirmed_at)}.`}
         </p>
       </div>
       <a href={listing.url} target="_blank" rel="noopener noreferrer nofollow" className="mt-auto inline-flex items-center justify-center gap-2 border-t px-4 py-3 text-sm font-semibold text-primary hover:bg-muted">
