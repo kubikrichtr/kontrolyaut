@@ -43,6 +43,13 @@
       "when": 1797713393672,
       "tag": "0005_aggregator_real_sale_dates",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797718503736,
+      "tag": "0006_tipcars_xml_export",
+      "breakpoints": true
     }
   ]
 }

@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { extractVehicleFacts, parsePriceCzk } from "./aggregator";
 import { CARS_EU_ANON, CARS_EU_URL } from "./settings.server";
+import { PHOTOS_PER_IDLE_RUN, TIPCARS_MIN_INTERVAL_HOURS, TipcarsExportError, runTipcars, storeTipcarsPhotos, tipcarsCode } from "./aggregator-tipcars.server";
 
 // One scheduled run stays well under the hosting limit on outgoing requests.
 const TARGETS_PER_RUN = 3;
@@ -11,7 +12,7 @@ export const RECHECKS_PER_RUN = 30;
 export const RECHECK_AFTER_HOURS = 12;
 const MAX_HTML_BYTES = 2_000_000;
 const DEFAULT_SOURCES = ["https://auto.bazos.cz/", "https://www.sauto.cz/", "https://www.tipcars.com/"];
-export const TIPCARS_PENDING_STATUS = "Čeká na schválený přístup k XML-exportu TipCars; inzeráty se zatím nenačítají";
+export const TIPCARS_PENDING_STATUS = "Čeká na registrační kód schváleného XML-exportu TipCars; inzeráty se zatím nenačítají";
 const SETTINGS_KEY = "aggregator_sources";
 const INTERVAL_KEY = "aggregator_interval_hours";
 
@@ -53,9 +54,14 @@ export function sourceKind(url: string): "bazos" | "sauto" | "tipcars" | "unsupp
   return host === "auto.bazos.cz" ? "bazos" : ["sauto.cz", "www.sauto.cz"].includes(host) ? "sauto" : ["tipcars.com", "www.tipcars.com"].includes(host) ? "tipcars" : "unsupported";
 }
 
-/** Pending integrations must not consume a turn meant for a working crawler. */
-export function canCrawlSource(kind: string): boolean {
-  return kind === "bazos" || kind === "sauto";
+/** Pending integrations must not consume a turn meant for a working crawler; TipCars works once its export code is stored. */
+export function canCrawlSource(kind: string, tipcarsReady?: boolean): boolean {
+  return kind === "bazos" || kind === "sauto" || (kind === "tipcars" && tipcarsReady === true);
+}
+
+/** TipCars export rules allow about two downloads a day, whatever the shared interval says. */
+export function sourceInterval(kind: string, hours: number): number {
+  return kind === "tipcars" ? Math.max(hours, TIPCARS_MIN_INTERVAL_HOURS) : hours;
 }
 
 /** Splits the admin-entered list into valid HTTPS addresses; anything else is dropped. */
@@ -276,9 +282,11 @@ function fail(step: string, error: { message: string } | null): void {
 
 export async function runAggregator(db: Db): Promise<{ source: string | null; status: string }> {
   const { urls, intervalHours } = await readConfiguredSources();
+  const exportCode = tipcarsCode(process.env["TIPCARS_EXPORT_CODE"]);
+  const ready = (kind: string) => canCrawlSource(kind, exportCode !== "");
   const upsert = await db.from("aggregator_sources").upsert(
     urls.map((url) => ({ url, name: sourceKind(url) === "bazos" ? "Bazoš" : sourceKind(url) === "sauto" ? "Sauto" : sourceKind(url) === "tipcars" ? "TipCars" : new URL(url).hostname.replace(/^www\./, ""), kind: sourceKind(url), active: true,
-      ...(!canCrawlSource(sourceKind(url)) ? { last_status: sourceKind(url) === "tipcars" ? TIPCARS_PENDING_STATUS : "Tento web zatím neumíme načítat" } : {}),
+      ...(!ready(sourceKind(url)) ? { last_status: sourceKind(url) === "tipcars" ? TIPCARS_PENDING_STATUS : "Tento web zatím neumíme načítat" } : {}),
     })),
     { onConflict: "url" },
   );
@@ -288,13 +296,29 @@ export async function runAggregator(db: Db): Promise<{ source: string | null; st
   const removed = (all.data ?? []).filter((row) => row.active && !urls.includes(row.url)).map((row) => row.id);
   if (removed.length) fail("sources deactivate", (await db.from("aggregator_sources").update({ active: false }).in("id", removed)).error);
 
-  const source = (all.data ?? []).find((row) => urls.includes(row.url) && canCrawlSource(row.kind));
-  if (!source) return { source: null, status: "Žádný zdroj připravený k načítání" };
-  if (!sourceIsDue(source.last_run_at, intervalHours, Date.now())) return { source: null, status: `Další načítání po ${intervalHours} hodinách od posledního běhu zdroje` };
+  const crawlable = (all.data ?? []).filter((row) => urls.includes(row.url) && ready(row.kind));
+  if (!crawlable.length) return { source: null, status: "Žádný zdroj připravený k načítání" };
+  const now = Date.now();
+  const source = crawlable.find((row) => sourceIsDue(row.last_run_at, sourceInterval(row.kind, intervalHours), now));
+  if (!source) {
+    // A quiet hour is used to copy TipCars photos that are still waiting in the queue.
+    const tipcars = crawlable.find((row) => row.kind === "tipcars");
+    const photos = tipcars ? await storeTipcarsPhotos(db, tipcars.id, exportCode, PHOTOS_PER_IDLE_RUN) : 0;
+    return { source: null, status: `Další načítání po ${intervalHours} hodinách od posledního běhu zdroje${photos ? `; uloženo ${photos} fotografií TipCars` : ""}` };
+  }
   const finish = async (status: string) => {
     fail("source status", (await db.from("aggregator_sources").update({ last_run_at: new Date().toISOString(), last_status: status }).eq("id", source.id)).error);
     return { source: source.url, status };
   };
+  if (source.kind === "tipcars") {
+    try { return await finish(await runTipcars(db, source.id, exportCode)); }
+    catch (error) {
+      if (error instanceof TipcarsExportError) return finish(`XML-export TipCars požadavek odmítl (chyba ${error.code}); ověřte registrační kód a domluvené časy stahování`);
+      console.error("aggregator TipCars run failed", error instanceof Error ? error.message : "");
+      await finish("Načtení se nezdařilo, zkusíme to při dalším běhu");
+      throw error;
+    }
+  }
   if (!["bazos", "sauto"].includes(source.kind)) return finish("Tento web zatím neumíme načítat");
 
   try {

@@ -157,7 +157,7 @@ describe("agregátor – zdroje a doba v nabídce", () => {
     expect(sourceKind("https://www.tipcars.com.evil.test/")).toBe("unsupported");
   });
   it("čekající TipCars nezpomaluje funkční zdroje a neověřuje se bez exportu", async () => {
-    expect(["bazos", "sauto", "tipcars", "unsupported"].filter(canCrawlSource)).toEqual(["bazos", "sauto"]);
+    expect(["bazos", "sauto", "tipcars", "unsupported"].filter((kind) => canCrawlSource(kind))).toEqual(["bazos", "sauto"]);
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     expect(await isListingPublished("https://www.tipcars.com/skoda/", "www.tipcars.com")).toBeNull();

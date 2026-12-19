@@ -110,6 +110,45 @@ export type Database = {
           },
         ]
       }
+      aggregator_photos: {
+        Row: {
+          attempts: number
+          external_id: string
+          file_name: string
+          pending: boolean
+          source_id: string
+          stamp: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          external_id: string
+          file_name: string
+          pending?: boolean
+          source_id: string
+          stamp?: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          external_id?: string
+          file_name?: string
+          pending?: boolean
+          source_id?: string
+          stamp?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "aggregator_photos_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "aggregator_sources"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       aggregator_price_history: {
         Row: {
           id: string
@@ -181,6 +220,7 @@ export type Database = {
         Row: {
           brand: string | null
           created_at: string
+          feed_stamp: string | null
           id: string
           last_crawled_at: string | null
           source_id: string
@@ -190,6 +230,7 @@ export type Database = {
         Insert: {
           brand?: string | null
           created_at?: string
+          feed_stamp?: string | null
           id?: string
           last_crawled_at?: string | null
           source_id: string
@@ -198,6 +239,7 @@ export type Database = {
         Update: {
           brand?: string | null
           created_at?: string
+          feed_stamp?: string | null
           id?: string
           last_crawled_at?: string | null
           source_id?: string
@@ -456,6 +498,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      aggregator_close_feed: {
+        Args: { p_prefix: string; p_present: string[]; p_source_id: string }
+        Returns: number
+      }
+      aggregator_confirm_feeds: {
+        Args: { p_prefixes: string[]; p_source_id: string }
+        Returns: undefined
+      }
       aggregator_facets: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -483,6 +533,14 @@ export type Database = {
           median_removed_price: number
           removed_count: number
         }[]
+      }
+      aggregator_photo_stored: {
+        Args: { p_external_id: string; p_source_id: string; p_url: string }
+        Returns: undefined
+      }
+      aggregator_queue_photos: {
+        Args: { p_rows: Json; p_source_id: string }
+        Returns: undefined
       }
       has_role: {
         Args: {

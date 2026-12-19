@@ -20,4 +20,5 @@
 - Sale duration runs from the source's posting date to the midpoint between the last check that found the ad and the first that did not; unclear checks only move the ad to the back of the re-check queue.
 
 - Sauto aggregator uses its public passenger-car search JSON with bounded pages, two fresh pages and a persisted background cursor; re-check details through the item API so HTML login redirects do not hide removals.
-- TipCars remains a pending XML-export integration until approved access is provided; pending sources never consume the round-robin crawler turn, so they cannot slow supported sources.
+- TipCars loads only through its official per-seller XML export, switched on by the `TIPCARS_EXPORT_CODE` secret (the code must never reach logs, statuses or stored URLs); without it the source stays pending and never consumes a crawler turn. Follow the export rules: download a seller feed only when its change time differs, at most about twice a day, and serve photos from our private `aggregator-photos` bucket through `/api/aggregator-photo/$name`, never hotlinked.
+- A TipCars ad counts as withdrawn only when it is missing from a complete, error-free feed of its seller; refused or truncated answers change nothing.

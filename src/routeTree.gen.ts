@@ -24,6 +24,7 @@ import { Route as ZasadyCookiesRouteImport } from './routes/zasady-cookies'
 import { Route as AuthenticatedKlientRouteImport } from './routes/_authenticated/klient'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
+import { Route as ApiAggregatorPhotoNameRouteImport } from './routes/api/aggregator-photo/$name'
 import { Route as ApiPublicAggregatorSyncRouteImport } from './routes/api/public/aggregator-sync'
 
 const IndexRoute = IndexRouteImport.update({
@@ -100,6 +101,11 @@ const BlogSlugRoute = BlogSlugRouteImport.update({
   path: '/$slug',
   getParentRoute: () => BlogRoute,
 } as any)
+const ApiAggregatorPhotoNameRoute = ApiAggregatorPhotoNameRouteImport.update({
+  id: '/api/aggregator-photo/$name',
+  path: '/api/aggregator-photo/$name',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicAggregatorSyncRoute = ApiPublicAggregatorSyncRouteImport.update({
   id: '/api/public/aggregator-sync',
   path: '/api/public/aggregator-sync',
@@ -121,6 +127,7 @@ export interface FileRoutesByFullPath {
   '/klient': typeof AuthenticatedKlientRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/blog/': typeof BlogIndexRoute
+  '/api/aggregator-photo/$name': typeof ApiAggregatorPhotoNameRoute
   '/api/public/aggregator-sync': typeof ApiPublicAggregatorSyncRoute
 }
 export interface FileRoutesByTo {
@@ -137,6 +144,7 @@ export interface FileRoutesByTo {
   '/klient': typeof AuthenticatedKlientRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/blog': typeof BlogIndexRoute
+  '/api/aggregator-photo/$name': typeof ApiAggregatorPhotoNameRoute
   '/api/public/aggregator-sync': typeof ApiPublicAggregatorSyncRoute
 }
 export interface FileRoutesById {
@@ -156,6 +164,7 @@ export interface FileRoutesById {
   '/_authenticated/klient': typeof AuthenticatedKlientRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/blog/': typeof BlogIndexRoute
+  '/api/aggregator-photo/$name': typeof ApiAggregatorPhotoNameRoute
   '/api/public/aggregator-sync': typeof ApiPublicAggregatorSyncRoute
 }
 export interface FileRouteTypes {
@@ -175,6 +184,7 @@ export interface FileRouteTypes {
     | '/klient'
     | '/blog/$slug'
     | '/blog/'
+    | '/api/aggregator-photo/$name'
     | '/api/public/aggregator-sync'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -191,6 +201,7 @@ export interface FileRouteTypes {
     | '/klient'
     | '/blog/$slug'
     | '/blog'
+    | '/api/aggregator-photo/$name'
     | '/api/public/aggregator-sync'
   id:
     | '__root__'
@@ -209,6 +220,7 @@ export interface FileRouteTypes {
     | '/_authenticated/klient'
     | '/blog/$slug'
     | '/blog/'
+    | '/api/aggregator-photo/$name'
     | '/api/public/aggregator-sync'
   fileRoutesById: FileRoutesById
 }
@@ -225,6 +237,7 @@ export interface RootRouteChildren {
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   SrovnavacRoute: typeof SrovnavacRoute
   ZasadyCookiesRoute: typeof ZasadyCookiesRoute
+  ApiAggregatorPhotoNameRoute: typeof ApiAggregatorPhotoNameRoute
   ApiPublicAggregatorSyncRoute: typeof ApiPublicAggregatorSyncRoute
 }
 
@@ -335,6 +348,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BlogSlugRouteImport
       parentRoute: typeof BlogRoute
     }
+    '/api/aggregator-photo/$name': {
+      id: '/api/aggregator-photo/$name'
+      path: '/api/aggregator-photo/$name'
+      fullPath: '/api/aggregator-photo/$name'
+      preLoaderRoute: typeof ApiAggregatorPhotoNameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/aggregator-sync': {
       id: '/api/public/aggregator-sync'
       path: '/api/public/aggregator-sync'
@@ -381,6 +401,7 @@ const rootRouteChildren: RootRouteChildren = {
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   SrovnavacRoute: SrovnavacRoute,
   ZasadyCookiesRoute: ZasadyCookiesRoute,
+  ApiAggregatorPhotoNameRoute: ApiAggregatorPhotoNameRoute,
   ApiPublicAggregatorSyncRoute: ApiPublicAggregatorSyncRoute,
 }
 export const routeTree = rootRouteImport

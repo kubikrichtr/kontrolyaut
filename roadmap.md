@@ -14,5 +14,6 @@ Agregátor autobazarů na /srovnavac (skrytý, bez odkazu v nabídce, noindex):
 - [x] Zrychlit ověřování: 30 inzerátů na běh místo 24; další kontrola možná po 12 hodinách místo 20. Čekající zdroje neblokují rotaci funkčních zdrojů.
 - [x] Četnost: každý funkční zdroj nejdříve po 6 hodinách. Hodinový plán kontroluje připravenost, ale předčasně nestahuje; čte konfigurační klíč `aggregator_interval_hours` z CARS-EU (1–168 hodin, výchozí 6).
 - [ ] V projektu CARS-EU přidat `aggregator_interval_hours = 6`, popisek „Interval načítání inzerátů (hodiny)“, do skupiny Srovnávač. Tento chat má k CARS-EU jen čtecí přístup.
-- [ ] TipCars přidaný jako čekající zdroj; skutečný import čeká na schválený XML-export a jeho dokumentaci/přístup. Přímý web vrací ochranu 403.
+- [x] TipCars: napojení na oficiální XML-export hotové podle dokumentace (seznam povolených prodejců, časy změn, nabídky, fotky do vlastního úložiště, zmizení z úplné nabídky prodejce); ověřeno testy a proti chybové odpovědi skutečného exportního serveru.
+- [ ] TipCars se zapne po vložení registračního kódu exportu do tajného údaje `TIPCARS_EXPORT_CODE` (čeká na schválení registrace u TipCars) a po publikování. Poté ověřit první skutečné načtení a domluvené časy stahování.
 - [ ] Zveřejnění na kontrolyaut.cz/srovnavac čeká na výslovný pokyn k publikování; hodinové načítání na ostrém webu poběží až po něm.

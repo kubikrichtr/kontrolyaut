@@ -263,7 +263,7 @@ function ListingCard({ listing, now }: { listing: AggregatorListing; now: Date }
         </p>
       </div>
       <a href={listing.url} target="_blank" rel="noopener noreferrer nofollow" className="mt-auto inline-flex items-center justify-center gap-2 border-t px-4 py-3 text-sm font-semibold text-primary hover:bg-muted">
-        {listing.removed_at ? "Původní inzerát" : "Otevřít inzerát"} — {listing.source_name}<ExternalLink className="h-4 w-4" aria-hidden />
+        {/^https:\/\/[^/]+\/?$/.test(listing.url) ? "Nabídka z webu" : listing.removed_at ? "Původní inzerát" : "Otevřít inzerát"} — {listing.source_name}<ExternalLink className="h-4 w-4" aria-hidden />
       </a>
     </li>
   );
