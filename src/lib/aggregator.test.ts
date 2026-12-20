@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { aggregatorSearchSchema, similarSearch, typeBenchmark, priceDifferencePercent, toTypePrices, nextPriceCheck, daysOnMarket, extractVehicleFacts, formatDays, parsePriceCzk, priceTimeline, removalWindowDays, toAggregatorStats } from "./aggregator";
-import { parseSautoPageCount, readConfiguredSources, parseCrawlInterval, sourceIsDue, canCrawlSource, RECHECKS_PER_RUN, RECHECK_AFTER_HOURS, isListingPublished, checkListing, parseBazosDetailPrice, nextSautoOffset, parseBazosCategories, parseBazosListings, parseSautoListings, parseSourceList, sautoPageOffsets, sourceKind } from "./aggregator.server";
+import { aggregatorSearchSchema, knownBrand, similarSearch, typeBenchmark, priceDifferencePercent, toTypePrices, nextPriceCheck, daysOnMarket, extractVehicleFacts, formatDays, parsePriceCzk, priceTimeline, removalWindowDays, toAggregatorStats } from "./aggregator";
+import { parseArvalListings, arvalPages, nextArvalPage, parseArvalDetailPrice, parseSautoPageCount, readConfiguredSources, parseCrawlInterval, sourceIsDue, canCrawlSource, RECHECKS_PER_RUN, RECHECK_AFTER_HOURS, isListingPublished, checkListing, parseBazosDetailPrice, nextSautoOffset, parseBazosCategories, parseBazosListings, parseSautoListings, parseSourceList, sautoPageOffsets, sourceKind } from "./aggregator.server";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -181,7 +181,7 @@ describe("agregátor – zdroje a doba v nabídce", () => {
     expect(sourceKind("https://www.tipcars.com.evil.test/")).toBe("unsupported");
   });
   it("čekající TipCars nezpomaluje funkční zdroje a neověřuje se bez exportu", async () => {
-    expect(["bazos", "sauto", "tipcars", "unsupported"].filter((kind) => canCrawlSource(kind))).toEqual(["bazos", "sauto"]);
+    expect(["bazos", "sauto", "tipcars", "arval", "unsupported"].filter((kind) => canCrawlSource(kind))).toEqual(["bazos", "sauto", "arval"]);
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     expect(await isListingPublished("https://www.tipcars.com/skoda/", "www.tipcars.com")).toBeNull();
@@ -287,5 +287,69 @@ describe("agregátor – průměrná cena typu a podobné vozy", () => {
   it("průměry z databáze se převádějí na celé koruny a dny, chybějící vzorek zůstává prázdný", () => {
     expect(toTypePrices({ sold_count: "4", average_sold_price: "251250.5", median_sold_price: 249000, average_days: "31.4", offered_count: 12, average_offered_price: null, period_average_price: "262000.2", period_days: "2", period_since: "2026-12-19" }))
       .toEqual({ soldCount: 4, averageSoldPrice: 251251, medianSoldPrice: 249000, averageDays: 31, offeredCount: 12, averageOfferedPrice: null, periodAveragePrice: 262000, periodDays: 2, periodSince: "2026-12-19" });
+  });
+});
+
+describe("agregátor – Arval", () => {
+  const card = (href: string, title: string, variant: string, usage: string, price: string, details: string[], image = "/image/92815-9804-right11-3573270-525-345-2-0.webp") => `<div><div class="content-container"><div class="content">
+    <div class="title-info"><h2>${title}  </h2><div class="info model-info">${variant}</div>
+      <div class="photo"><div><a href="${href}"><img alt="Pohled zepředu" src="${image}"></a></div></div>
+      <div class="info">${usage}</div></div>
+    <div class="prices"><div class="price-discount">839 000 Kč</div><div class="price"><div class="price-leasing-inner"><p class="price">${price}</p><p class="note">vč. DPH</p></div></div>
+      <div class="detail"><a class="button-basic" href="${href}" data-offer-button>Zobrazit nabídku</a></div></div>
+    <div class="info2">${details.map((line) => `<div>${line}</div>`).join("")}<div class="leasing">&nbsp;</div></div></div></div></div>`;
+  const usage = (km: string, date: string) => `<div><span class="info-icon mileage"></span>${km}</div><div><span class="info-icon commissioning"></span>v provozu od: ${date}</div>`;
+  const page = "https://www.arvalauto.cz/nabidka-vozu/prodej/ojeta-vozidla/";
+
+  it("z výpisu čte vůz, cenu s DPH, nájezd, rok, palivo, převodovku a fotku", () => {
+    const html = card("/cz/prodej/ojeta-vozidla/volvo/osobni/92815/cena-s-dph/", "Volvo XC 40", "Osobní", usage("10 307 km", "09/2023"), "675 000 Kč", ["Benzín, Převodovka automatická", "120 kW (163 PS)"])
+      + card("/cz/prodej/ojeta-vozidla/skoda/oct-combi-2-0tdi-110-style-at/94046/cena-s-dph/", "Škoda Octavia Combi &#039;20", "Oct.Combi 2.0TDI 110 Style AT", usage("98 500 km", "03/2022"), "459 000 Kč", ["Nafta, Převodovka manuální", "110 kW (150 PS)"], "https://cizi.test/x.webp")
+      + card("/cz/operativni-leasing/nova-vozidla/bmw/sdrive18i-at/85000/cena-s-dph/", "BMW X1", "", "", "1 Kč", [])
+      + `<a class="button-more productPaginationNextButton" href="/pages.script.php?action=cars-pos&pos=18">Další</a>`;
+    const { rows, hasNext } = parseArvalListings(html, page, 2026);
+    expect(hasNext).toBe(true);
+    expect(rows).toEqual([
+      { external_id: "92815", url: "https://www.arvalauto.cz/cz/prodej/ojeta-vozidla/volvo/osobni/92815/cena-s-dph/", title: "Volvo XC 40", snippet: "Osobní, Benzín, Převodovka automatická, 120 kW (163 PS), 10 307 km, v provozu od: 09/2023",
+        brand: "Volvo", model: "XC40", year: 2023, mileage_km: 10307, fuel: "benzín", transmission: "automat", power_kw: 120, price_czk: 675000,
+        image_url: "https://www.arvalauto.cz/image/92815-9804-right11-3573270-525-345-2-0.webp", locality: null, postal_code: null, posted_on: null },
+      expect.objectContaining({ external_id: "94046", title: "Škoda Octavia Combi '20", brand: "Škoda", model: "Octavia", year: 2022, mileage_km: 98500, fuel: "diesel", transmission: "manuál", power_kw: 110, price_czk: 459000, image_url: null }),
+    ]);
+    expect(parseArvalListings(card("/cz/prodej/ojeta-vozidla/mercedes/vito-116cdi-l-kawa/93001/cena-s-dph/", "Mercedes Vito W447", "Vito 116CDI L KAWA", usage("120 000 km", "01/2021"), "520 000 Kč", ["Nafta, Převodovka automatická"]), page, 2026))
+      .toEqual({ hasNext: false, rows: [expect.objectContaining({ brand: "Mercedes-Benz", model: "Vito" })] });
+  });
+  it("značku pozná podle začátku názvu ve tvaru, který používá vyhledávání", () => {
+    expect(knownBrand("Citroen Jumper")).toBe("Citroën");
+    expect(knownBrand("Mercedes Vito W447")).toBe("Mercedes-Benz");
+    expect(knownBrand("Škoda Octavia")).toBe("Škoda");
+    expect(knownBrand("Neznámá značka")).toBeNull();
+  });
+  it("prochází výpis po šesti stránkách a po poslední začíná znovu", () => {
+    expect(arvalPages(0)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(arvalPages(31)).toEqual([31, 32, 33, 34, 35, 36]);
+    const more = { hasNext: true };
+    expect(nextArvalPage(1, [more, more, more, more, more, more])).toBe(7);
+    expect(nextArvalPage(7, [more, more, null, more, more, more])).toBe(9);
+    expect(nextArvalPage(37, [{ hasNext: false }, null, null, null, null, null])).toBe(1);
+    expect(nextArvalPage(40, [null, null, null, null, null, null])).toBe(1);
+  });
+  it("při ověření čte cenu s DPH a prodaný vůz pozná podle přesměrování na obecnou nabídku", async () => {
+    const detail = `<div class="--price-block"><div data-with-vat ><div><span class="--old-price-value"><strike>839 000 Kč</strike></span></div><div><span class="--price-value" data-price-value-text>675 000 Kč</span> <span class="--vat">vč. DPH</span></div></div><div data-without-vat><span data-price-value-text>557 851 Kč</span></div></div>`;
+    expect(parseArvalDetailPrice(detail)).toBe(675000);
+    const url = "https://www.arvalauto.cz/cz/prodej/ojeta-vozidla/volvo/osobni/92815/cena-s-dph/";
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const forward = (location: string) => new Response(null, { status: 307, headers: { location } });
+    fetchMock.mockResolvedValueOnce(new Response(detail, { status: 200 }));
+    expect(await checkListing(url, "www.arvalauto.cz")).toEqual({ published: true, price: 675000 });
+    fetchMock.mockResolvedValueOnce(forward("https://www.arvalauto.cz/nabidka-vozu/operativni-leasing/nova-vozidla/cena-bez-dph/"));
+    expect(await checkListing(url, "www.arvalauto.cz")).toEqual({ published: false, price: null });
+    fetchMock.mockResolvedValueOnce(forward("https://www.arvalauto.cz/cz/operativni-leasing/nova-vozidla/bmw/sdrive18i-at/92815/cena-s-dph/48mesicu/"));
+    expect(await checkListing(url, "www.arvalauto.cz")).toEqual({ published: false, price: null });
+    fetchMock.mockResolvedValueOnce(forward("/cz/prodej/ojeta-vozidla/volvo/xc40-novy-nazev/92815/cena-s-dph/"));
+    expect(await checkListing(url, "www.arvalauto.cz")).toEqual({ published: null, price: null });
+    fetchMock.mockResolvedValueOnce(forward("https://jinde.test/"));
+    expect(await checkListing(url, "www.arvalauto.cz")).toEqual({ published: null, price: null });
+    fetchMock.mockResolvedValueOnce(new Response("", { status: 503 }));
+    expect(await checkListing(url, "www.arvalauto.cz")).toEqual({ published: null, price: null });
   });
 });

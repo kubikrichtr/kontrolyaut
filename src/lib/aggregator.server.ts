@@ -1,7 +1,7 @@
 import { parseHTML } from "linkedom";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import { extractVehicleFacts, nextPriceCheck, parsePriceCzk } from "./aggregator";
+import { extractVehicleFacts, knownBrand, nextPriceCheck, parsePriceCzk } from "./aggregator";
 import { CARS_EU_ANON, CARS_EU_URL } from "./settings.server";
 import { PHOTOS_PER_IDLE_RUN, TIPCARS_MIN_INTERVAL_HOURS, TipcarsExportError, runTipcars, storeTipcarsPhotos, tipcarsCode } from "./aggregator-tipcars.server";
 
@@ -11,7 +11,10 @@ const PAGES_PER_TARGET = 2;
 export const RECHECKS_PER_RUN = 30;
 export const RECHECK_AFTER_HOURS = 12;
 const MAX_HTML_BYTES = 2_000_000;
-const DEFAULT_SOURCES = ["https://auto.bazos.cz/", "https://www.sauto.cz/", "https://www.tipcars.com/"];
+export const ARVAL_SOURCE = "https://www.arvalauto.cz/nabidka-vozu/prodej/ojeta-vozidla/";
+const DEFAULT_SOURCES = ["https://auto.bazos.cz/", "https://www.sauto.cz/", "https://www.tipcars.com/", ARVAL_SOURCE];
+/** Arval lists 18 cars a page; six pages a run walk its whole offer in about a day. */
+const ARVAL_PAGES_PER_RUN = 6;
 export const TIPCARS_PENDING_STATUS = "Čeká na registrační kód schváleného XML-exportu TipCars; inzeráty se zatím nenačítají";
 const SETTINGS_KEY = "aggregator_sources";
 const INTERVAL_KEY = "aggregator_interval_hours";
@@ -56,14 +59,15 @@ export type ParsedListing = {
 
 const clean = (value: string | null | undefined) => (value ?? "").replace(/\s+/g, " ").trim();
 
-export function sourceKind(url: string): "bazos" | "sauto" | "tipcars" | "unsupported" {
+export function sourceKind(url: string): "bazos" | "sauto" | "tipcars" | "arval" | "unsupported" {
   const host = new URL(url).hostname;
+  if (["arvalauto.cz", "www.arvalauto.cz"].includes(host)) return "arval";
   return host === "auto.bazos.cz" ? "bazos" : ["sauto.cz", "www.sauto.cz"].includes(host) ? "sauto" : ["tipcars.com", "www.tipcars.com"].includes(host) ? "tipcars" : "unsupported";
 }
 
 /** Pending integrations must not consume a turn meant for a working crawler; TipCars works once its export code is stored. */
 export function canCrawlSource(kind: string, tipcarsReady?: boolean): boolean {
-  return kind === "bazos" || kind === "sauto" || (kind === "tipcars" && tipcarsReady === true);
+  return kind === "bazos" || kind === "sauto" || kind === "arval" || (kind === "tipcars" && tipcarsReady === true);
 }
 
 /** TipCars export rules allow about two downloads a day, whatever the shared interval says. */
@@ -195,6 +199,68 @@ export function parseSautoListings(payload: unknown, currentYear: number): { row
   return { rows, total };
 }
 
+const ARVAL_DETAIL = /^\/cz\/prodej\/ojeta-vozidla\/[a-z0-9-]+\/[a-z0-9-]+\/(\d+)\/cena-s-dph\/$/;
+
+/** Cars on one page of Arval's used-car list. Only what the card shows about the car is kept; `hasNext` is false on the last page. */
+export function parseArvalListings(html: string, pageUrl: string, currentYear: number): { rows: ParsedListing[]; hasNext: boolean } {
+  const { document } = parseHTML(html);
+  const rows: ParsedListing[] = [];
+  for (const link of document.querySelectorAll("a[data-offer-button]")) {
+    const href = link.getAttribute("href") ?? "";
+    const id = ARVAL_DETAIL.exec(href)?.[1];
+    const card = link.closest(".content-container");
+    const title = clean(card?.querySelector("h2")?.textContent).slice(0, 200);
+    if (!id || !card || !title) continue;
+    const variant = clean(card.querySelector(".model-info")?.textContent);
+    const usage = [...card.querySelectorAll(".title-info .info > div")].map((node) => clean(node.textContent)).filter(Boolean).join(", ");
+    const details = [...card.querySelectorAll(".info2 > div")].filter((node) => !node.classList.contains("leasing")).map((node) => clean(node.textContent)).filter(Boolean);
+    const snippet = [variant, ...details, usage].filter(Boolean).join(", ").slice(0, 600);
+    const brand = knownBrand(title) ?? title.split(" ")[0] ?? null;
+    // "XC 40" and "ID. 4" are written with a space here; the model list knows them joined.
+    const facts = extractVehicleFacts(brand, `${title} ${title.replace(/([A-Za-z.]) (?=\d)/g, "$1")}`, snippet, currentYear);
+    const registered = /v provozu od:\s*\d{2}\/(\d{4})/.exec(usage)?.[1];
+    const mileage = /(\d[\d\s\u00a0]*)km/.exec(usage)?.[1]?.replace(/\D/g, "");
+    const fuelText = details.join(" ").toLowerCase();
+    const image = card.querySelector(".photo img")?.getAttribute("src") ?? "";
+    rows.push({
+      external_id: id, url: new URL(href, pageUrl).href, title, snippet, brand, model: facts.model,
+      year: registered ? integer(Number(registered), 1990, currentYear) : null,
+      mileage_km: mileage ? integer(Number(mileage), 0, 2_000_000) : null,
+      fuel: /hybrid/.test(fuelText) ? "hybrid" : /elektro/.test(fuelText) ? "elektro" : /lpg|cng/.test(fuelText) ? "plyn" : /nafta|diesel/.test(fuelText) ? "diesel" : /benz/.test(fuelText) ? "benzín" : facts.fuel,
+      transmission: /automat/.test(fuelText) ? "automat" : /manu/.test(fuelText) ? "manuál" : facts.transmission,
+      power_kw: facts.power_kw,
+      price_czk: parsePriceCzk(card.querySelector(".prices p.price")?.textContent ?? ""),
+      image_url: /^\/image\/[\w().%-]+\.webp$/.test(image) ? new URL(image, pageUrl).href : null,
+      // The card names neither a place nor the day the offer was posted.
+      locality: null, postal_code: null, posted_on: null,
+    });
+  }
+  return { rows, hasNext: document.querySelector("a.productPaginationNextButton") !== null };
+}
+
+/** The pages of Arval's list one run reads, starting where the last run stopped. */
+export function arvalPages(cursor: number, count = ARVAL_PAGES_PER_RUN): number[] {
+  const start = Math.max(1, Math.trunc(cursor) || 1);
+  return Array.from({ length: count }, (_, index) => start + index);
+}
+
+/** Next start page: past the pages that loaded, back to 1 after the last page or when the start page itself no longer exists. */
+export function nextArvalPage(cursor: number, pages: Array<{ hasNext: boolean } | null>): number {
+  let next = Math.max(1, Math.trunc(cursor) || 1);
+  for (const [index, page] of pages.entries()) {
+    if (!page) return index === 0 ? 1 : next;
+    if (!page.hasNext) return 1;
+    next += 1;
+  }
+  return next;
+}
+
+/** The price with VAT that an Arval offer page states for the car itself. */
+export function parseArvalDetailPrice(html: string): number | null {
+  const match = /data-with-vat[\s\S]{0,800}?data-price-value-text>([^<]*)</.exec(html);
+  return match?.[1] ? parsePriceCzk(match[1]) : null;
+}
+
 /** Two fresh pages plus a configurable rotating budget; failed pages never advance the cursor. */
 export function sautoPageOffsets(cursor: number, pageCount = 6): number[] {
   const start = Math.max(80, Math.floor(cursor / 40) * 40);
@@ -273,14 +339,21 @@ export async function checkListing(url: string, host: string): Promise<ListingCh
       if (state !== "active") return none(typeof state === "string" && state ? false : null);
       return { published: true, price: item["price_by_agreement"] === true ? null : integer(item["price"], 5_000, 50_000_000) };
     }
-    if (status === 200 && kind === "bazos") {
+    if (status === 200 && (kind === "bazos" || kind === "arval")) {
       let price: number | null = null;
       // The answer alone proves the ad is on offer; an unreadable page only leaves the price unknown.
-      if (response.body) try { price = parseBazosDetailPrice(await readBounded(response.body)); } catch { /* Keep the last known price. */ }
+      if (response.body) try { const page = await readBounded(response.body); price = kind === "arval" ? parseArvalDetailPrice(page) : parseBazosDetailPrice(page); } catch { /* Keep the last known price. */ }
       return { published: true, price };
     }
     await response.body?.cancel();
     if (status === 410 || (status === 404 && kind !== "bazos")) return none(false);
+    if (kind === "arval" && status >= 300 && status < 400) {
+      // A sold car's address forwards to the general offer; a forward that keeps the car's number only renamed the page.
+      const next = new URL(response.headers.get("location") ?? "", checkUrl);
+      const carId = ARVAL_DETAIL.exec(target.pathname)?.[1];
+      if (!carId || next.hostname !== host) return none(null);
+      return none(ARVAL_DETAIL.exec(next.pathname)?.[1] === carId ? null : false);
+    }
     if (kind === "bazos" && (status === 301 || status === 302)) {
       const next = new URL(response.headers.get("location") ?? "", checkUrl);
       return none(next.hostname === host && next.pathname.startsWith("/inzeraty/") ? false : null);
@@ -314,7 +387,7 @@ export async function runAggregator(db: Db): Promise<{ source: string | null; st
   const exportCode = tipcarsCode(process.env["TIPCARS_EXPORT_CODE"]);
   const ready = (kind: string) => canCrawlSource(kind, exportCode !== "");
   const upsert = await db.from("aggregator_sources").upsert(
-    urls.map((url) => ({ url, name: sourceKind(url) === "bazos" ? "Bazoš" : sourceKind(url) === "sauto" ? "Sauto" : sourceKind(url) === "tipcars" ? "TipCars" : new URL(url).hostname.replace(/^www\./, ""), kind: sourceKind(url), active: true,
+    urls.map((url) => ({ url, name: sourceKind(url) === "bazos" ? "Bazoš" : sourceKind(url) === "sauto" ? "Sauto" : sourceKind(url) === "tipcars" ? "TipCars" : sourceKind(url) === "arval" ? "Arval" : new URL(url).hostname.replace(/^www\./, ""), kind: sourceKind(url), active: true,
       ...(!ready(sourceKind(url)) ? { last_status: sourceKind(url) === "tipcars" ? TIPCARS_PENDING_STATUS : "Tento web zatím neumíme načítat" } : {}),
     })),
     { onConflict: "url" },
@@ -348,7 +421,7 @@ export async function runAggregator(db: Db): Promise<{ source: string | null; st
       throw error;
     }
   }
-  if (!["bazos", "sauto"].includes(source.kind)) return finish("Tento web zatím neumíme načítat");
+  if (!["bazos", "sauto", "arval"].includes(source.kind)) return finish("Tento web zatím neumíme načítat");
 
   try {
     const host = new URL(source.url).hostname;
@@ -367,6 +440,21 @@ export async function runAggregator(db: Db): Promise<{ source: string | null; st
       for (const row of pages.flatMap((page) => page?.rows ?? [])) rows.set(row.external_id, row);
       if (!rows.size && pages.some((page) => page && page.total > 0)) return finish("Výpis Sauto neobsahuje rozpoznané vozy, ověřte zdroj");
       nextOffset = nextSautoOffset(source.crawl_offset, pages);
+    } else if (source.kind === "arval") {
+      const numbers = arvalPages(source.crawl_offset);
+      const pages = await Promise.all(numbers.map(async (number) => {
+        const url = number > 1 ? `${source.url}?pg=${number}` : source.url;
+        try { return parseArvalListings(await fetchSourcePage(url, host), url, currentYear); }
+        catch (error) { console.error("aggregator Arval page failed", number, error); return null; }
+      }));
+      for (const row of pages.flatMap((page) => page?.rows ?? [])) rows.set(row.external_id, row);
+      nextOffset = nextArvalPage(source.crawl_offset, pages);
+      if (pages.every((page) => page === null)) {
+        // A start page past the end of a shortened list must not be asked for again.
+        fail("source cursor", (await db.from("aggregator_sources").update({ crawl_offset: nextOffset }).eq("id", source.id)).error);
+        return finish("Zdroj neodpověděl, zkusíme to při dalším běhu");
+      }
+      if (!rows.size) return finish("Výpis Arval neobsahuje rozpoznané vozy, ověřte zdroj");
     } else {
       let targets = await db.from("aggregator_targets").select("id, url, brand").eq("source_id", source.id).order("last_crawled_at", { ascending: true, nullsFirst: true }).limit(TARGETS_PER_RUN);
       fail("targets read", targets.error);

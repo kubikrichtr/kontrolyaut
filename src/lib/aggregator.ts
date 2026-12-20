@@ -62,6 +62,18 @@ function findModel(brand: string | null, title: string): string | null {
   return null;
 }
 
+const BRAND_ALIASES: Record<string, string> = { mercedes: "Mercedes-Benz", vw: "Volkswagen" };
+
+/** The brand a listing title opens with, in the spelling the search uses; unknown makes return null. */
+export function knownBrand(title: string): string | null {
+  const text = fold(title).trim();
+  const starts = (name: string) => text === name || text.startsWith(`${name} `);
+  const brand = Object.keys(MODELS).sort((a, b) => b.length - a.length).find((name) => starts(fold(name)));
+  if (brand) return brand;
+  const alias = Object.keys(BRAND_ALIASES).find(starts);
+  return alias ? (BRAND_ALIASES[alias] ?? null) : null;
+}
+
 /** Reads basic vehicle parameters from free listing text; unknown values stay null rather than guessed. */
 export function extractVehicleFacts(brand: string | null, title: string, snippet: string, currentYear: number): VehicleFacts {
   const text = `${title}\n${snippet}`;
