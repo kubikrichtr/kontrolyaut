@@ -264,6 +264,37 @@ export type Database = {
           },
         ]
       }
+      aggregator_type_price_days: {
+        Row: {
+          active_count: number
+          average_price: number
+          brand: string
+          day: string
+          median_price: number
+          model: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          active_count: number
+          average_price: number
+          brand: string
+          day: string
+          median_price: number
+          model: string
+          updated_at?: string
+        }
+        Update: {
+          active_count?: number
+          average_price?: number
+          brand?: string
+          day?: string
+          median_price?: number
+          model?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       ai_listing_analyses: {
         Row: {
           completed_at: string | null
@@ -554,6 +585,29 @@ export type Database = {
       aggregator_record_checks: {
         Args: { p_alive: Json; p_gone: string[]; p_unknown: string[] }
         Returns: number
+      }
+      aggregator_snapshot_types: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      aggregator_type_prices: {
+        Args: {
+          p_brand: string
+          p_model: string
+          p_year_from?: number
+          p_year_to?: number
+        }
+        Returns: {
+          average_days: number
+          average_offered_price: number
+          average_sold_price: number
+          median_sold_price: number
+          offered_count: number
+          period_average_price: number
+          period_days: number
+          period_since: string
+          sold_count: number
+        }[]
       }
       has_role: {
         Args: {

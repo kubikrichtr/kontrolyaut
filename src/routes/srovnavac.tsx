@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { createFileRoute, useHydrated, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
-import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
-import { CalendarDays, Car, ClipboardCheck, ExternalLink, Fuel, Gauge, MapPin, Search, Settings2, Sparkles, TrendingDown } from "lucide-react";
+import { queryOptions, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { BarChart3, CalendarDays, Car, ClipboardCheck, CopyPlus, ExternalLink, Fuel, Gauge, MapPin, Search, Settings2, Sparkles, TrendingDown } from "lucide-react";
 import { ListingAnalyzer } from "@/components/site/ListingAnalyzer";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -10,8 +11,8 @@ import { aggregatorAnalysisText, aggregatorBookingVehicle } from "@/lib/aggregat
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { FUELS, PAGE_SIZE, TRANSMISSIONS, daysOnMarket, formatDays, priceTimeline, removalWindowDays, type AggregatorListing } from "@/lib/aggregator";
-import { getAggregatorOverview, searchAggregator } from "@/lib/aggregator.functions";
+import { FUELS, PAGE_SIZE, TRANSMISSIONS, daysOnMarket, formatDays, priceDifferencePercent, priceTimeline, removalWindowDays, similarSearch, typeBenchmark, TYPE_MIN_SAMPLE, type AggregatorListing, type TypePrices } from "@/lib/aggregator";
+import { getAggregatorOverview, getAggregatorTypePrices, searchAggregator } from "@/lib/aggregator.functions";
 
 type SearchState = {
   q?: string; brand?: string; model?: string; fuel?: string; transmission?: string;
@@ -84,6 +85,7 @@ function AggregatorPage() {
   const { data: results } = useSuspenseQuery(resultsOptions(search));
   const [selectedListing, setSelectedListing] = useState<AggregatorListing | null>(null);
   const [bookingListing, setBookingListing] = useState<AggregatorListing | null>(null);
+  const [typeListing, setTypeListing] = useState<AggregatorListing | null>(null);
   const [draft, setDraft] = useState(() => ({
     q: search.q ?? "", yearFrom: String(search.yearFrom ?? ""), yearTo: String(search.yearTo ?? ""),
     priceFrom: String(search.priceFrom ?? ""), priceTo: String(search.priceTo ?? ""),
@@ -101,6 +103,13 @@ function AggregatorPage() {
   };
   const select = (key: "brand" | "model" | "fuel" | "transmission" | "status" | "sort", value: string) =>
     value === ALL ? update({}, key === "brand" ? ["brand", "model"] : [key]) : update({ [key]: value }, key === "brand" ? ["model"] : []);
+  const showSimilar = (listing: AggregatorListing) => {
+    const similar = similarSearch(listing);
+    if (!similar) return;
+    setTypeListing(null);
+    setDraft({ q: "", yearFrom: String(similar.yearFrom ?? ""), yearTo: String(similar.yearTo ?? ""), priceFrom: "", priceTo: "", kmFrom: "", kmTo: "", powerFrom: "", powerTo: "" });
+    void navigate({ to: ".", search: () => similar }).then(() => document.getElementById("agg-results")?.scrollIntoView({ block: "start" }));
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const patch: SearchState = {};
@@ -156,12 +165,12 @@ function AggregatorPage() {
         <button type="submit" className="btn-primary mt-5 inline-flex items-center gap-2"><Search className="h-4 w-4" aria-hidden />Hledat</button>
       </form>
 
-      <h2 className="mt-10 text-xl font-bold" data-testid="agg-total">{results.total.toLocaleString("cs-CZ")} {removed ? "stažených inzerátů" : "inzerátů v nabídce"}</h2>
+      <h2 id="agg-results" className="mt-10 scroll-mt-24 text-xl font-bold" data-testid="agg-total">{results.total.toLocaleString("cs-CZ")} {removed ? "stažených inzerátů" : "inzerátů v nabídce"}</h2>
       {results.listings.length === 0 ? (
         <p className="mt-4 rounded-2xl border border-dashed p-8 text-center text-muted-foreground">Žádný inzerát neodpovídá zadání. Zkuste filtr uvolnit.</p>
       ) : (
         <ul className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {results.listings.map((listing) => <ListingCard key={listing.id} listing={listing} now={now} onAnalyze={() => setSelectedListing(listing)} onBook={() => setBookingListing(listing)} />)}
+          {results.listings.map((listing) => <ListingCard key={listing.id} listing={listing} now={now} onAnalyze={() => setSelectedListing(listing)} onBook={() => setBookingListing(listing)} onTypePrices={() => setTypeListing(listing)} onSimilar={() => showSimilar(listing)} />)}
         </ul>
       )}
 
@@ -200,6 +209,72 @@ function AggregatorPage() {
           {bookingListing && <BookingForm key={bookingListing.id} compact vehicle={aggregatorBookingVehicle(bookingListing)} />}
         </DialogContent>
       </Dialog>
+      <Dialog open={typeListing !== null} onOpenChange={(open) => { if (!open) setTypeListing(null); }}>
+        <DialogContent className="max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-2xl overflow-y-auto rounded-2xl">
+          <DialogTitle className="pr-8">Průměrná prodejní cena — {typeListing?.brand} {typeListing?.model}</DialogTitle>
+          <DialogDescription>
+            Za poslední 3 měsíce. Zaplacenou cenu inzerát neuvádí, proto počítáme s poslední inzerovanou cenou vozů, které z nabídky zmizely.
+          </DialogDescription>
+          {typeListing && <TypePricesPanel key={typeListing.id} listing={typeListing} onSimilar={() => showSimilar(typeListing)} />}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function TypePricesPanel({ listing, onSimilar }: { listing: AggregatorListing; onSimilar: () => void }) {
+  const load = useServerFn(getAggregatorTypePrices);
+  const input = { brand: listing.brand ?? "", model: listing.model ?? "", ...(listing.year ? { year: listing.year } : {}) };
+  const { data, isPending, isError, refetch } = useQuery({ queryKey: ["aggregator", "type-prices", input], queryFn: () => load({ data: input }) });
+  if (isPending) return <p className="py-6 text-sm text-muted-foreground" role="status">Počítáme průměrné ceny…</p>;
+  if (isError) return <div className="py-6 text-sm"><p>Průměrné ceny se nepodařilo načíst.</p><Button type="button" variant="outline" className="mt-3" onClick={() => void refetch()}>Zkusit znovu</Button></div>;
+  const benchmark = typeBenchmark(data);
+  const difference = benchmark ? priceDifferencePercent(listing.price_czk, benchmark.price) : null;
+  return (
+    <div className="space-y-4 text-sm" data-testid="agg-type-prices">
+      {data.years && <TypeBlock title={`Ročníky ${data.years.yearFrom}–${data.years.yearTo}`} prices={data.years} />}
+      <TypeBlock title="Všechny ročníky modelu" prices={data.model} />
+      <div className="rounded-xl border p-4">
+        <h3 className="font-semibold">Vývoj inzerované ceny modelu</h3>
+        <p className="mt-1 text-muted-foreground">
+          {data.model.periodAveragePrice == null || !data.model.periodSince
+            ? "Denní historii cen tohoto typu teprve začínáme sbírat."
+            : `Průměr za sledované období: ${czk(data.model.periodAveragePrice)} (denní záznamy od ${day(data.model.periodSince)}, celkem ${formatDays(data.model.periodDays)}).`}
+        </p>
+      </div>
+      <div className="rounded-xl bg-muted/60 p-4">
+        <h3 className="font-semibold">Tento vůz</h3>
+        <p className="mt-1">
+          {listing.price_czk == null ? "Inzerát cenu neuvádí." : difference == null || !benchmark
+            ? `${czk(listing.price_czk)} — pro srovnání s průměrem je zatím málo dat.`
+            : `${czk(listing.price_czk)} — ${difference === 0 ? "stejně jako" : `o ${Math.abs(difference)} % ${difference < 0 ? "levnější" : "dražší"} než`} ${benchmark.label} (${czk(benchmark.price)}).`}
+        </p>
+      </div>
+      <Button type="button" variant="outline" className="w-full gap-2" onClick={onSimilar}><CopyPlus className="h-4 w-4" aria-hidden />Zobrazit podobné vozy</Button>
+    </div>
+  );
+}
+
+function TypeBlock({ title, prices }: { title: string; prices: TypePrices }) {
+  const enough = prices.soldCount >= TYPE_MIN_SAMPLE;
+  return (
+    <div className="rounded-xl border p-4">
+      <h3 className="font-semibold">{title}</h3>
+      <dl className="mt-2 grid gap-x-6 gap-y-2 sm:grid-cols-2">
+        <div>
+          <dt className="text-xs text-muted-foreground">Průměrná prodejní cena</dt>
+          <dd className="text-lg font-extrabold text-primary">{enough ? czk(prices.averageSoldPrice) : "zatím málo dat"}</dd>
+          <dd className="text-xs text-muted-foreground">{enough ? `medián ${czk(prices.medianSoldPrice)} · ` : ""}prodaných vozů za 3 měsíce: {prices.soldCount.toLocaleString("cs-CZ")}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">Průměrná doba prodeje</dt>
+          <dd className="text-lg font-extrabold">{enough && prices.averageDays != null ? formatDays(prices.averageDays) : "zatím málo dat"}</dd>
+        </div>
+        <div className="sm:col-span-2">
+          <dt className="text-xs text-muted-foreground">Aktuálně v nabídce</dt>
+          <dd>{prices.offeredCount.toLocaleString("cs-CZ")} vozů{prices.averageOfferedPrice == null ? "" : `, průměrná inzerovaná cena ${czk(prices.averageOfferedPrice)}`}</dd>
+        </div>
+      </dl>
     </div>
   );
 }
@@ -233,7 +308,7 @@ function Pick({ label, value, onChange, options, all, labels, disabled }: { labe
   );
 }
 
-function ListingCard({ listing, now, onAnalyze, onBook }: { listing: AggregatorListing; now: Date; onAnalyze: () => void; onBook: () => void }) {
+function ListingCard({ listing, now, onAnalyze, onBook, onTypePrices, onSimilar }: { listing: AggregatorListing; now: Date; onAnalyze: () => void; onBook: () => void; onTypePrices: () => void; onSimilar: () => void }) {
   const hydrated = useHydrated();
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const days = daysOnMarket(listing, now);
@@ -291,6 +366,12 @@ function ListingCard({ listing, now, onAnalyze, onBook }: { listing: AggregatorL
       <div className="mt-auto space-y-2 border-t px-4 py-3">
         {!listing.removed_at && <Button type="button" className="w-full gap-2" disabled={!hydrated} onClick={onBook}><ClipboardCheck className="h-4 w-4" aria-hidden />Objednat kontrolu technikem</Button>}
         <Button type="button" variant="outline" className="w-full gap-2" disabled={!hydrated} onClick={onAnalyze}><Sparkles className="h-4 w-4" aria-hidden />AI kontrola inzerátu</Button>
+        {listing.brand && (
+          <div className="grid gap-2 sm:grid-cols-2">
+            {listing.model && <Button type="button" variant="ghost" size="sm" className="gap-2" disabled={!hydrated} onClick={onTypePrices}><BarChart3 className="h-4 w-4 shrink-0" aria-hidden />Průměrná cena typu</Button>}
+            <Button type="button" variant="ghost" size="sm" className={listing.model ? "gap-2" : "gap-2 sm:col-span-2"} disabled={!hydrated} onClick={onSimilar}><CopyPlus className="h-4 w-4 shrink-0" aria-hidden />Podobné vozy</Button>
+          </div>
+        )}
       </div>
       <a href={listing.url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center justify-center gap-2 border-t px-4 py-3 text-sm font-semibold text-primary hover:bg-muted">
         {/^https:\/\/[^/]+\/?$/.test(listing.url) ? "Nabídka z webu" : listing.removed_at ? "Původní inzerát" : "Otevřít inzerát"} — {listing.source_name}<ExternalLink className="h-4 w-4" aria-hidden />

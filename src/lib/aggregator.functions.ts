@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { PAGE_SIZE, aggregatorSearchSchema, toAggregatorStats, type AggregatorListing, type AggregatorOverview, type AggregatorResults, type PricePoint } from "./aggregator";
+import { PAGE_SIZE, TYPE_YEAR_SPAN, aggregatorSearchSchema, toAggregatorStats, toTypePrices, typePricesInputSchema, type AggregatorListing, type AggregatorOverview, type AggregatorResults, type PricePoint, type TypePriceReport } from "./aggregator";
 import { publicDb } from "./aggregator.server";
 
 const COLUMNS = "id, url, title, snippet, image_url, brand, model, year, mileage_km, fuel, transmission, power_kw, price_czk, first_price_czk, price_checked_at, locality, posted_on, first_seen_at, removed_at, last_confirmed_at, removal_detected_at, status, aggregator_sources(name)";
@@ -64,4 +64,21 @@ export const searchAggregator = createServerFn({ method: "GET" })
       total: rows.count ?? 0,
       stats: toAggregatorStats(stats.data?.[0]),
     };
+  });
+
+export const getAggregatorTypePrices = createServerFn({ method: "GET" })
+  .inputValidator((input) => typePricesInputSchema.parse(input))
+  .handler(async ({ data }): Promise<TypePriceReport> => {
+    const db = publicDb();
+    const type = { p_brand: data.brand, p_model: data.model };
+    const range = data.year === undefined ? null : { yearFrom: data.year - TYPE_YEAR_SPAN, yearTo: data.year + TYPE_YEAR_SPAN };
+    const [model, years] = await Promise.all([
+      db.rpc("aggregator_type_prices", type),
+      range ? db.rpc("aggregator_type_prices", { ...type, p_year_from: range.yearFrom, p_year_to: range.yearTo }) : null,
+    ]);
+    if (model.error || years?.error) {
+      console.error("aggregator type prices failed", model.error?.message, years?.error?.message);
+      throw new Error("Průměrné ceny se nepodařilo načíst.");
+    }
+    return { model: toTypePrices(model.data?.[0]), years: range && years ? { ...toTypePrices(years.data?.[0]), ...range } : null };
   });

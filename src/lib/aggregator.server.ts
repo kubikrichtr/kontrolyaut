@@ -431,6 +431,12 @@ export async function runAggregator(db: Db): Promise<{ source: string | null; st
   }
 }
 
+/** Stores today's advertised prices per vehicle type; a failure only skips one refresh of the day's row. */
+export async function snapshotTypePrices(db: Db): Promise<void> {
+  const written = await db.rpc("aggregator_snapshot_types");
+  if (written.error) console.error("aggregator type snapshot failed", written.error.message);
+}
+
 /** Read-only client for the public search; row access is limited by the database rules. */
 export function publicDb(): Db {
   const key = process.env["SUPABASE_PUBLISHABLE_KEY"]!;

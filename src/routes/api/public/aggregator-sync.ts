@@ -9,9 +9,11 @@ export const Route = createFileRoute("/api/public/aggregator-sync")({
         const denied = await authenticateCronRequest(request);
         if (denied) return denied;
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        const { runAggregator } = await import("@/lib/aggregator.server");
+        const { runAggregator, snapshotTypePrices } = await import("@/lib/aggregator.server");
         try {
-          return Response.json(await runAggregator(supabaseAdmin));
+          const result = await runAggregator(supabaseAdmin);
+          await snapshotTypePrices(supabaseAdmin);
+          return Response.json(result);
         } catch {
           return Response.json({ error: "Aggregator run failed" }, { status: 500 });
         }

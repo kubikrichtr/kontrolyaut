@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { aggregatorSearchSchema, nextPriceCheck, daysOnMarket, extractVehicleFacts, formatDays, parsePriceCzk, priceTimeline, removalWindowDays, toAggregatorStats } from "./aggregator";
+import { aggregatorSearchSchema, similarSearch, typeBenchmark, priceDifferencePercent, toTypePrices, nextPriceCheck, daysOnMarket, extractVehicleFacts, formatDays, parsePriceCzk, priceTimeline, removalWindowDays, toAggregatorStats } from "./aggregator";
 import { parseSautoPageCount, readConfiguredSources, parseCrawlInterval, sourceIsDue, canCrawlSource, RECHECKS_PER_RUN, RECHECK_AFTER_HOURS, isListingPublished, checkListing, parseBazosDetailPrice, nextSautoOffset, parseBazosCategories, parseBazosListings, parseSautoListings, parseSourceList, sautoPageOffsets, sourceKind } from "./aggregator.server";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -260,5 +260,32 @@ describe("agregátor – zdroje a doba v nabídce", () => {
       medianRemovedPrice: null,
     });
     expect(toAggregatorStats(undefined)).toMatchObject({ averagePrice: null, averageDays: null, activeCount: 0, removedCount: 0 });
+  });
+});
+
+describe("agregátor – průměrná cena typu a podobné vozy", () => {
+  const prices = (soldCount: number, averageSoldPrice: number | null, offeredCount: number, averageOfferedPrice: number | null) =>
+    ({ ...toTypePrices(), soldCount, averageSoldPrice, offeredCount, averageOfferedPrice });
+  it("podobné vozy mají stejnou značku, model a palivo a ročník nejvýše o 2 roky jinak", () => {
+    expect(similarSearch({ brand: "Škoda", model: "Octavia", year: 2018, fuel: "diesel" })).toEqual({ brand: "Škoda", model: "Octavia", yearFrom: 2016, yearTo: 2020, fuel: "diesel" });
+    expect(similarSearch({ brand: "Škoda", model: null, year: null, fuel: null })).toEqual({ brand: "Škoda" });
+    expect(similarSearch({ brand: null, model: null, year: 2018, fuel: "diesel" })).toBeNull();
+  });
+  it("vůz se porovnává nejdřív s prodanými vozy blízkých ročníků, při málo datech s širším vzorkem", () => {
+    const years = { ...prices(3, 300000, 10, 330000), yearFrom: 2016, yearTo: 2020 };
+    expect(typeBenchmark({ model: prices(9, 250000, 40, 280000), years })).toEqual({ price: 300000, label: "průměr prodaných vozů ročníků 2016–2020" });
+    expect(typeBenchmark({ model: prices(9, 250000, 40, 280000), years: { ...years, soldCount: 2 } })?.price).toBe(250000);
+    expect(typeBenchmark({ model: prices(2, 250000, 40, 280000), years: { ...years, soldCount: 2 } })?.price).toBe(330000);
+    expect(typeBenchmark({ model: prices(0, null, 2, 280000), years: null })).toBeNull();
+  });
+  it("rozdíl proti průměru je v celých procentech a bez ceny nebo průměru se neuvádí", () => {
+    expect(priceDifferencePercent(270000, 300000)).toBe(-10);
+    expect(priceDifferencePercent(330000, 300000)).toBe(10);
+    expect(priceDifferencePercent(null, 300000)).toBeNull();
+    expect(priceDifferencePercent(270000, null)).toBeNull();
+  });
+  it("průměry z databáze se převádějí na celé koruny a dny, chybějící vzorek zůstává prázdný", () => {
+    expect(toTypePrices({ sold_count: "4", average_sold_price: "251250.5", median_sold_price: 249000, average_days: "31.4", offered_count: 12, average_offered_price: null, period_average_price: "262000.2", period_days: "2", period_since: "2026-12-19" }))
+      .toEqual({ soldCount: 4, averageSoldPrice: 251251, medianSoldPrice: 249000, averageDays: 31, offeredCount: 12, averageOfferedPrice: null, periodAveragePrice: 262000, periodDays: 2, periodSince: "2026-12-19" });
   });
 });

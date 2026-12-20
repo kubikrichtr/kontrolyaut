@@ -250,3 +250,92 @@ export function daysOnMarket(listing: Pick<AggregatorListing, "posted_on" | "fir
 export function formatDays(days: number): string {
   return `${days} ${days === 1 ? "den" : days >= 2 && days <= 4 ? "dny" : "dní"}`;
 }
+
+/** "Same type" is brand + model; the narrower view adds production years within this many years of the car. */
+export const TYPE_YEAR_SPAN = 2;
+/** Fewer sold or offered cars than this is too thin to call an average. */
+export const TYPE_MIN_SAMPLE = 3;
+
+export const typePricesInputSchema = z.object({
+  brand: z.string().trim().min(1).max(40),
+  model: z.string().trim().min(1).max(40),
+  year: z.number().int().min(1950).max(2100).optional(),
+});
+
+export type TypePricesRow = {
+  sold_count: number | string | null;
+  average_sold_price: number | string | null;
+  median_sold_price: number | string | null;
+  average_days: number | string | null;
+  offered_count: number | string | null;
+  average_offered_price: number | string | null;
+  period_average_price: number | string | null;
+  period_days: number | string | null;
+  period_since: string | null;
+};
+
+/** Figures for one vehicle type over the last three months; "sold" means the ad disappeared from its source. */
+export type TypePrices = {
+  soldCount: number;
+  averageSoldPrice: number | null;
+  medianSoldPrice: number | null;
+  averageDays: number | null;
+  offeredCount: number;
+  averageOfferedPrice: number | null;
+  /** Average advertised price across the stored daily history of the type (all years). */
+  periodAveragePrice: number | null;
+  periodDays: number;
+  periodSince: string | null;
+};
+
+export function toTypePrices(row?: TypePricesRow): TypePrices {
+  return {
+    soldCount: Number(row?.sold_count ?? 0),
+    averageSoldPrice: marketNumber(row?.average_sold_price),
+    medianSoldPrice: marketNumber(row?.median_sold_price),
+    averageDays: marketNumber(row?.average_days),
+    offeredCount: Number(row?.offered_count ?? 0),
+    averageOfferedPrice: marketNumber(row?.average_offered_price),
+    periodAveragePrice: marketNumber(row?.period_average_price),
+    periodDays: Number(row?.period_days ?? 0),
+    periodSince: row?.period_since ?? null,
+  };
+}
+
+export type TypePriceReport = {
+  model: TypePrices;
+  /** Same model limited to nearby production years; null when the car's year is unknown. */
+  years: (TypePrices & { yearFrom: number; yearTo: number }) | null;
+};
+
+/** The most telling average to hold a car's price against: sold cars before offered ones, nearby years before the whole model. */
+export function typeBenchmark(report: TypePriceReport): { price: number; label: string } | null {
+  const range = report.years ? `ročníků ${report.years.yearFrom}–${report.years.yearTo}` : "";
+  const options: Array<[number, number | null, string]> = [
+    ...(report.years ? [[report.years.soldCount, report.years.averageSoldPrice, `průměr prodaných vozů ${range}`] as [number, number | null, string]] : []),
+    [report.model.soldCount, report.model.averageSoldPrice, "průměr prodaných vozů tohoto modelu"],
+    ...(report.years ? [[report.years.offeredCount, report.years.averageOfferedPrice, `průměr nabízených vozů ${range}`] as [number, number | null, string]] : []),
+    [report.model.offeredCount, report.model.averageOfferedPrice, "průměr nabízených vozů tohoto modelu"],
+  ];
+  for (const [count, price, label] of options) if (count >= TYPE_MIN_SAMPLE && price) return { price, label };
+  return null;
+}
+
+/** Whole percent by which a price sits above (+) or below (−) an average. */
+export function priceDifferencePercent(price: number | null, average: number | null): number | null {
+  if (!price || !average) return null;
+  return Math.round(((price - average) / average) * 100);
+}
+
+export type SimilarSearch = { brand: string; model?: string; yearFrom?: number; yearTo?: number; fuel?: string };
+
+/** Filters that find cars like this one: same brand and model, nearby years, same fuel. Without a brand there is nothing to match on. */
+export function similarSearch(listing: Pick<AggregatorListing, "brand" | "model" | "year" | "fuel">): SimilarSearch | null {
+  if (!listing.brand) return null;
+  return {
+    brand: listing.brand,
+    ...(listing.model ? { model: listing.model } : {}),
+    ...(listing.year ? { yearFrom: listing.year - TYPE_YEAR_SPAN, yearTo: listing.year + TYPE_YEAR_SPAN } : {}),
+    ...(listing.fuel ? { fuel: listing.fuel } : {}),
+  };
+}
