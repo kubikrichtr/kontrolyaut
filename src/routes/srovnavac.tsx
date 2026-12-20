@@ -160,12 +160,16 @@ function AggregatorPage() {
           <Field label="Cena od (Kč)" id="agg-price-from"><Input id="agg-price-from" inputMode="numeric" value={draft.priceFrom} onChange={(event) => setDraft({ ...draft, priceFrom: event.target.value })} /></Field>
           <Field label="Cena do (Kč)" id="agg-price-to"><Input id="agg-price-to" inputMode="numeric" value={draft.priceTo} onChange={(event) => setDraft({ ...draft, priceTo: event.target.value })} /></Field>
           <Pick label="Stav inzerátu" value={removed ? "removed" : "active"} onChange={(value) => select("status", value)} options={["active", "removed"]} labels={{ active: "V nabídce", removed: "Stažené (pravděpodobně prodané)" }} />
-          <Pick label="Řazení" value={search.sort ?? "newest"} onChange={(value) => select("sort", value)} options={["newest", "price_asc", "price_desc", "km_asc"]} labels={{ newest: "Nejnovější", price_asc: "Nejlevnější", price_desc: "Nejdražší", km_asc: "Nejnižší nájezd" }} />
         </div>
         <button type="submit" className="btn-primary mt-5 inline-flex items-center gap-2"><Search className="h-4 w-4" aria-hidden />Hledat</button>
       </form>
 
-      <h2 id="agg-results" className="mt-10 scroll-mt-24 text-xl font-bold" data-testid="agg-total">{results.total.toLocaleString("cs-CZ")} {removed ? "stažených inzerátů" : "inzerátů v nabídce"}</h2>
+      <section aria-label="Výsledky a řazení" className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-4 sm:flex sm:items-end sm:justify-between">
+        <h2 id="agg-results" className="scroll-mt-24 text-xl font-bold" data-testid="agg-total">{results.total.toLocaleString("cs-CZ")} {removed ? "stažených inzerátů" : "inzerátů v nabídce"}</h2>
+        <div className="w-full sm:w-64 sm:shrink-0">
+          <Pick label="Řadit podle" value={search.sort ?? "newest"} onChange={(value) => select("sort", value)} options={["newest", "price_asc", "price_desc", "km_asc"]} labels={{ newest: "Nejnovější", price_asc: "Nejlevnější", price_desc: "Nejdražší", km_asc: "Nejnižší nájezd" }} />
+        </div>
+      </section>
       {results.listings.length === 0 ? (
         <p className="mt-4 rounded-2xl border border-dashed p-8 text-center text-muted-foreground">Žádný inzerát neodpovídá zadání. Zkuste filtr uvolnit.</p>
       ) : (

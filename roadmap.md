@@ -7,6 +7,7 @@ Agregátor autobazarů na /srovnavac (skrytý, bez odkazu v nabídce, noindex):
 - [x] Načítání z auto.bazos.cz (rubriky značek osobních aut) každou hodinu po částech; stažený inzerát = pravděpodobně prodaný.
 - [x] Vyhledávání na /srovnavac a přehled cen a doby prodeje; ověřeno v prohlížeči i na mobilu.
 - [x] Filtrování konkrétních vozů podle nájezdu od/do, ročníku, výkonu motoru v kW a typu paliva; hodnoty zůstávají v URL.
+- [x] Řazení výsledků je samostatný ovládací prvek mimo formulář vyhledávacích parametrů; mění se okamžitě a hodnota zůstává v URL.
 - [x] AI kontrola u každého inzerátu: sdílený formulář s předvyplněnými údaji, e-mailem a souhlasem; ověřen skutečný výsledek AI na telefonu, validace i otevření dalšího vozu.
 - [x] Objednání kontroly technikem u každého inzerátu v nabídce: stávající objednávkový formulář s předvyplněným vozem a odkazem; poptávka je v CARS-EU označená jako „ze srovnávače“.
 - [x] Průměrná inzerovaná cena a průměrná doba do stažení vedle mediánů; přepočet podle značky a modelu, ověřeno vůči databázovým datům i v prohlížeči.
