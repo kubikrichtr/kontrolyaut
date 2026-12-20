@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { aggregatorSearchSchema, daysOnMarket, extractVehicleFacts, formatDays, parsePriceCzk, priceTimeline, removalWindowDays, toAggregatorStats } from "./aggregator";
-import { parseSautoPageCount, readConfiguredSources, parseCrawlInterval, sourceIsDue, canCrawlSource, RECHECKS_PER_RUN, RECHECK_AFTER_HOURS, isListingPublished, nextSautoOffset, parseBazosCategories, parseBazosListings, parseSautoListings, parseSourceList, sautoPageOffsets, sourceKind } from "./aggregator.server";
+import { aggregatorSearchSchema, nextPriceCheck, daysOnMarket, extractVehicleFacts, formatDays, parsePriceCzk, priceTimeline, removalWindowDays, toAggregatorStats } from "./aggregator";
+import { parseSautoPageCount, readConfiguredSources, parseCrawlInterval, sourceIsDue, canCrawlSource, RECHECKS_PER_RUN, RECHECK_AFTER_HOURS, isListingPublished, checkListing, parseBazosDetailPrice, nextSautoOffset, parseBazosCategories, parseBazosListings, parseSautoListings, parseSourceList, sautoPageOffsets, sourceKind } from "./aggregator.server";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -186,6 +186,34 @@ describe("agregátor – zdroje a doba v nabídce", () => {
     vi.stubGlobal("fetch", fetchMock);
     expect(await isListingPublished("https://www.tipcars.com/skoda/", "www.tipcars.com")).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("při ověření inzerátu čte i aktuální cenu a cenu podobných inzerátů ignoruje", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const sauto = "https://www.sauto.cz/osobni/detail/skoda/octavia/211456803";
+    fetchMock.mockResolvedValueOnce(Response.json({ result: { status: "active", price: 455000, price_by_agreement: null } }));
+    expect(await checkListing(sauto, "www.sauto.cz")).toEqual({ published: true, price: 455000 });
+    fetchMock.mockResolvedValueOnce(Response.json({ result: { status: "active", price: 1, price_by_agreement: true } }));
+    expect(await checkListing(sauto, "www.sauto.cz")).toEqual({ published: true, price: null });
+    fetchMock.mockResolvedValueOnce(Response.json({ result: { status: "inactive", price: 455000 } }));
+    expect(await checkListing(sauto, "www.sauto.cz")).toEqual({ published: false, price: null });
+    const detail = `<tr><td height="22px" width="25%"><br>Cena:</td><td colspan=2><br><b><span translate="no">  69 999 Kč</span></b></td></tr>
+<div class="inzeratycena"><b><span translate="no">  294 999 Kč</span></b></div>`;
+    fetchMock.mockResolvedValueOnce(new Response(detail, { status: 200 }));
+    expect(await checkListing("https://auto.bazos.cz/inzerat/227828196/x.php", "auto.bazos.cz")).toEqual({ published: true, price: 69999 });
+    expect(parseBazosDetailPrice(`<div class="inzeratycena"><b><span translate="no">  294 999 Kč</span></b></div>`)).toBeNull();
+    expect(parseBazosDetailPrice(`<td>Cena:</td><td><b><span translate="no">Dohodou</span></b></td>`)).toBeNull();
+  });
+  it("inzerát se stálou cenou ověřuje stále řidčeji, po změně ceny zase po 12 hodinách", () => {
+    expect(nextPriceCheck(250000, 250000, 0)).toEqual({ unchangedChecks: 1, delayHours: 24 });
+    expect(nextPriceCheck(250000, 250000, 1)).toEqual({ unchangedChecks: 2, delayHours: 48 });
+    expect(nextPriceCheck(250000, 250000, 2)).toEqual({ unchangedChecks: 3, delayHours: 96 });
+    // Nejdéle čtyři dny, aby zmizení inzerátu zůstalo časově ohraničené.
+    expect(nextPriceCheck(250000, 250000, 3)).toEqual({ unchangedChecks: 3, delayHours: 96 });
+    expect(nextPriceCheck(250000, 239000, 3)).toEqual({ unchangedChecks: 0, delayHours: 12 });
+    expect(nextPriceCheck(null, 239000, 2)).toEqual({ unchangedChecks: 0, delayHours: 12 });
+    // Nepřečtená cena není ani změna, ani potvrzení.
+    expect(nextPriceCheck(250000, null, 2)).toEqual({ unchangedChecks: 2, delayHours: 48 });
   });
   it("zvyšuje dávku kontrol o čtvrtinu a umožní další kontrolu po 12 hodinách", () => {
     expect(RECHECKS_PER_RUN).toBe(30);

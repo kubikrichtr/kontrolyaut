@@ -7,7 +7,7 @@ const listing: AggregatorListing = {
   snippet: "Servisní knížka chybí.", image_url: null, brand: "Škoda", model: "Octavia",
   year: 2017, mileage_km: 98000, fuel: "diesel", power_kw: 110, transmission: null,
   price_czk: 179900, first_price_czk: 199900, locality: null, posted_on: null,
-  first_seen_at: "2026-12-01", last_confirmed_at: "2026-12-19", removal_detected_at: null,
+  first_seen_at: "2026-12-01", last_confirmed_at: "2026-12-19", removal_detected_at: null, price_checked_at: null,
   removed_at: null, status: "active", source_name: "Bazoš", price_history: [],
 };
 

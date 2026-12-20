@@ -285,7 +285,7 @@ function ListingCard({ listing, now, onAnalyze, onBook }: { listing: AggregatorL
         <p className="mt-2 text-xs text-muted-foreground">
           {listing.removed_at
             ? `Zveřejněno ${day(listing.posted_on ?? listing.first_seen_at)}, zmizelo ${window === 0 || !listing.removal_detected_at ? day(listing.removed_at) : `mezi ${day(listing.last_confirmed_at)} a ${day(listing.removal_detected_at)}`} — prodej trval přibližně ${formatDays(days)}.`
-            : `Zveřejněno ${day(listing.posted_on ?? listing.first_seen_at)}, v nabídce ${formatDays(days)}; naposledy ověřeno ${day(listing.last_confirmed_at)}.`}
+            : `Zveřejněno ${day(listing.posted_on ?? listing.first_seen_at)}, v nabídce ${formatDays(days)}; naposledy ověřeno ${day(listing.last_confirmed_at)}${listing.price_checked_at ? `, cena ověřena ${day(listing.price_checked_at)}` : ""}.`}
         </p>
       </div>
       <div className="mt-auto space-y-2 border-t px-4 py-3">

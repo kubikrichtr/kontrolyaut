@@ -50,6 +50,13 @@
       "when": 1797718503736,
       "tag": "0006_tipcars_xml_export",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797765920599,
+      "tag": "0007_aggregator_price_checks",
+      "breakpoints": true
     }
   ]
 }

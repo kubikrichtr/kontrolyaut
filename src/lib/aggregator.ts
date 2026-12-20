@@ -146,6 +146,16 @@ export function priceTimeline(points: PricePoint[]): PriceStep[] {
   return steps;
 }
 
+/**
+ * Decides when one ad is looked at again. A price that moved, or was never stored, restarts at the base delay;
+ * each check that finds the same price doubles the wait, up to eight times the base. An unreadable price changes nothing.
+ */
+export function nextPriceCheck(storedPrice: number | null, readPrice: number | null, unchangedChecks: number, baseHours = 12): { unchangedChecks: number; delayHours: number } {
+  const quiet = Math.min(3, Math.max(0, Math.trunc(unchangedChecks) || 0));
+  const next = readPrice === null ? quiet : readPrice !== storedPrice ? 0 : Math.min(3, quiet + 1);
+  return { unchangedChecks: next, delayHours: baseHours * 2 ** next };
+}
+
 export type AggregatorListing = {
   id: string;
   url: string;
@@ -161,6 +171,8 @@ export type AggregatorListing = {
   power_kw: number | null;
   price_czk: number | null;
   first_price_czk: number | null;
+  /** Last time the source itself showed us this ad's price. */
+  price_checked_at: string | null;
   locality: string | null;
   posted_on: string | null;
   first_seen_at: string;

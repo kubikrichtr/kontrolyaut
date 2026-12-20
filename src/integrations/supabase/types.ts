@@ -29,9 +29,11 @@ export type Database = {
           locality: string | null
           mileage_km: number | null
           model: string | null
+          next_check_at: string
           postal_code: string | null
           posted_on: string | null
           power_kw: number | null
+          price_checked_at: string | null
           price_czk: number | null
           removal_detected_at: string | null
           removed_at: string | null
@@ -40,6 +42,7 @@ export type Database = {
           status: string
           title: string
           transmission: string | null
+          unchanged_checks: number
           url: string
           year: number | null
         }
@@ -58,9 +61,11 @@ export type Database = {
           locality?: string | null
           mileage_km?: number | null
           model?: string | null
+          next_check_at?: string
           postal_code?: string | null
           posted_on?: string | null
           power_kw?: number | null
+          price_checked_at?: string | null
           price_czk?: number | null
           removal_detected_at?: string | null
           removed_at?: string | null
@@ -69,6 +74,7 @@ export type Database = {
           status?: string
           title: string
           transmission?: string | null
+          unchanged_checks?: number
           url: string
           year?: number | null
         }
@@ -86,9 +92,11 @@ export type Database = {
           locality?: string | null
           mileage_km?: number | null
           model?: string | null
+          next_check_at?: string
           postal_code?: string | null
           posted_on?: string | null
           power_kw?: number | null
+          price_checked_at?: string | null
           price_czk?: number | null
           removal_detected_at?: string | null
           removed_at?: string | null
@@ -97,6 +105,7 @@ export type Database = {
           status?: string
           title?: string
           transmission?: string | null
+          unchanged_checks?: number
           url?: string
           year?: number | null
         }
@@ -541,6 +550,10 @@ export type Database = {
       aggregator_queue_photos: {
         Args: { p_rows: Json; p_source_id: string }
         Returns: undefined
+      }
+      aggregator_record_checks: {
+        Args: { p_alive: Json; p_gone: string[]; p_unknown: string[] }
+        Returns: number
       }
       has_role: {
         Args: {

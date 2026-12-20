@@ -1,7 +1,7 @@
 import { parseHTML } from "linkedom";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import { extractVehicleFacts, parsePriceCzk } from "./aggregator";
+import { extractVehicleFacts, nextPriceCheck, parsePriceCzk } from "./aggregator";
 import { CARS_EU_ANON, CARS_EU_URL } from "./settings.server";
 import { PHOTOS_PER_IDLE_RUN, TIPCARS_MIN_INTERVAL_HOURS, TipcarsExportError, runTipcars, storeTipcarsPhotos, tipcarsCode } from "./aggregator-tipcars.server";
 
@@ -244,27 +244,49 @@ async function readBounded(body: ReadableStream<Uint8Array>): Promise<string> {
  * Sauto keeps answering 200 for an ad it has deactivated, so its status field decides.
  */
 export async function isListingPublished(url: string, host: string): Promise<boolean | null> {
+  return (await checkListing(url, host)).published;
+}
+
+/** The price a Bazoš ad page states in its own details table, not the prices of the similar ads below it. */
+export function parseBazosDetailPrice(html: string): number | null {
+  const match = /Cena:\s*<\/td>[\s\S]{0,200}?<span translate="no">([^<]*)<\/span>/.exec(html);
+  return match?.[1] ? parsePriceCzk(match[1]) : null;
+}
+
+export type ListingCheck = { published: boolean | null; price: number | null };
+
+/** One request per ad answers both questions: is it still on offer, and for how much. A price we cannot read stays null. */
+export async function checkListing(url: string, host: string): Promise<ListingCheck> {
+  const none = (published: boolean | null): ListingCheck => ({ published, price: null });
   try {
     const target = new URL(url);
-    if (target.hostname !== host) return null;
+    if (target.hostname !== host) return none(null);
     const kind = sourceKind(url);
-    if (!canCrawlSource(kind)) return null;
+    if (!canCrawlSource(kind)) return none(null);
     const id = /\/(\d+)$/.exec(target.pathname)?.[1];
     const checkUrl = kind === "sauto" && id ? `https://${host}/api/v1/items/${id}` : url;
     const response = await fetch(checkUrl, { redirect: "manual", signal: AbortSignal.timeout(10_000), headers: { Accept: kind === "sauto" ? "application/json" : "text/html", "User-Agent": "Mozilla/5.0 (compatible; kontrolyaut.cz srovnavac)" } });
     const { status } = response;
     if (status === 200 && kind === "sauto" && response.body) {
-      const state = object(object(JSON.parse(await readBounded(response.body)))["result"])["status"];
-      return state === "active" ? true : typeof state === "string" && state ? false : null;
+      const item = object(object(JSON.parse(await readBounded(response.body)))["result"]);
+      const state = item["status"];
+      if (state !== "active") return none(typeof state === "string" && state ? false : null);
+      return { published: true, price: item["price_by_agreement"] === true ? null : integer(item["price"], 5_000, 50_000_000) };
+    }
+    if (status === 200 && kind === "bazos") {
+      let price: number | null = null;
+      // The answer alone proves the ad is on offer; an unreadable page only leaves the price unknown.
+      if (response.body) try { price = parseBazosDetailPrice(await readBounded(response.body)); } catch { /* Keep the last known price. */ }
+      return { published: true, price };
     }
     await response.body?.cancel();
-    if (status === 410 || (status === 404 && kind !== "bazos")) return false;
+    if (status === 410 || (status === 404 && kind !== "bazos")) return none(false);
     if (kind === "bazos" && (status === 301 || status === 302)) {
       const next = new URL(response.headers.get("location") ?? "", checkUrl);
-      return next.hostname === host && next.pathname.startsWith("/inzeraty/") ? false : null;
+      return none(next.hostname === host && next.pathname.startsWith("/inzeraty/") ? false : null);
     }
-    return status === 200 && kind !== "sauto" ? true : null;
-  } catch { return null; }
+    return none(null);
+  } catch { return none(null); }
 }
 
 export async function readConfiguredSources(): Promise<{ urls: string[]; intervalHours: number; sautoPages: number }> {
@@ -374,22 +396,34 @@ export async function runAggregator(db: Db): Promise<{ source: string | null; st
     if (crawledTargets.length) fail("targets update", (await db.from("aggregator_targets").update({ last_crawled_at: new Date().toISOString() }).in("id", crawledTargets)).error);
     if (nextOffset !== null) fail("source cursor", (await db.from("aggregator_sources").update({ crawl_offset: nextOffset }).eq("id", source.id)).error);
 
-    const due = await db.from("aggregator_listings").select("id, url").eq("source_id", source.id).eq("status", "active")
-      .lt("last_checked_at", new Date(Date.now() - RECHECK_AFTER_HOURS * 3_600_000).toISOString()).order("last_checked_at", { ascending: true }).limit(RECHECKS_PER_RUN);
+    // Ads whose price keeps still wait longer between checks, so the fixed budget goes to the ones that move.
+    const due = await db.from("aggregator_listings").select("id, url, price_czk, unchanged_checks").eq("source_id", source.id).eq("status", "active")
+      .lte("next_check_at", new Date().toISOString()).order("next_check_at", { ascending: true }).limit(RECHECKS_PER_RUN);
     fail("recheck read", due.error);
-    const alive: string[] = [];
+    const alive: Array<{ id: string; price_czk: number | null; unchanged_checks: number; next_check_at: string }> = [];
     const gone: string[] = [];
     // An unclear answer goes to the back of the queue so it cannot block the ads behind it.
     const unknown: string[] = [];
     // The host allows only a handful of requests in flight at once.
     for (let start = 0; start < (due.data ?? []).length; start += 6) {
       const batch = (due.data ?? []).slice(start, start + 6);
-      const states = await Promise.all(batch.map((listing) => isListingPublished(listing.url, host)));
-      batch.forEach((listing, index) => (states[index] === true ? alive : states[index] === false ? gone : unknown).push(listing.id));
+      const checks = await Promise.all(batch.map((listing) => checkListing(listing.url, host)));
+      batch.forEach((listing, index) => {
+        const check = checks[index];
+        if (check?.published === true) {
+          const next = nextPriceCheck(listing.price_czk, check.price, listing.unchanged_checks, RECHECK_AFTER_HOURS);
+          alive.push({ id: listing.id, price_czk: check.price, unchanged_checks: next.unchangedChecks, next_check_at: new Date(Date.now() + next.delayHours * 3_600_000).toISOString() });
+        } else (check?.published === false ? gone : unknown).push(listing.id);
+      });
     }
-    if (alive.length || gone.length || unknown.length) fail("recheck write", (await db.rpc("aggregator_mark_checked", { p_alive: alive, p_gone: gone, p_unknown: unknown })).error);
+    let priceChanges = 0;
+    if (alive.length || gone.length || unknown.length) {
+      const recorded = await db.rpc("aggregator_record_checks", { p_alive: alive, p_gone: gone, p_unknown: unknown });
+      fail("recheck write", recorded.error);
+      priceChanges = recorded.data ?? 0;
+    }
 
-    return finish(`Načteno ${rows.size} inzerátů (${ingest.data ?? 0} nových), ověřeno ${alive.length + gone.length}, zmizelo ${gone.length}, nejasných ${unknown.length}`);
+    return finish(`Načteno ${rows.size} inzerátů (${ingest.data ?? 0} nových), ověřeno ${alive.length + gone.length}, změn ceny při ověření ${priceChanges}, zmizelo ${gone.length}, nejasných ${unknown.length}`);
   } catch (error) {
     console.error("aggregator run failed", error);
     await finish("Načtení se nezdařilo, zkusíme to při dalším běhu");
