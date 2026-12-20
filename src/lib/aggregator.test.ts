@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { aggregatorSearchSchema, daysOnMarket, extractVehicleFacts, formatDays, parsePriceCzk, priceTimeline, removalWindowDays, toAggregatorStats } from "./aggregator";
-import { parseCrawlInterval, sourceIsDue, canCrawlSource, RECHECKS_PER_RUN, RECHECK_AFTER_HOURS, isListingPublished, nextSautoOffset, parseBazosCategories, parseBazosListings, parseSautoListings, parseSourceList, sautoPageOffsets, sourceKind } from "./aggregator.server";
+import { parseSautoPageCount, readConfiguredSources, parseCrawlInterval, sourceIsDue, canCrawlSource, RECHECKS_PER_RUN, RECHECK_AFTER_HOURS, isListingPublished, nextSautoOffset, parseBazosCategories, parseBazosListings, parseSautoListings, parseSourceList, sautoPageOffsets, sourceKind } from "./aggregator.server";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -139,15 +139,39 @@ describe("agregátor – zdroje a doba v nabídce", () => {
     });
     expect(aggregatorSearchSchema.parse({ powerFrom: "", powerTo: null, fuel: "neznámé" })).toMatchObject({ powerFrom: undefined, powerTo: undefined, fuel: undefined });
   });
-  it("načítá zdroj po šesti hodinách a respektuje změnu intervalu z administrace", () => {
-    for (const value of [undefined, null, "", "chyba", "0", "-1", "0.5", "169"]) expect(parseCrawlInterval(value)).toBe(6);
+  it("načítá zdroj po třech hodinách a respektuje změnu intervalu z administrace", () => {
+    for (const value of [undefined, null, "", "chyba", "0", "-1", "0.5", "169"]) expect(parseCrawlInterval(value)).toBe(3);
+    expect(parseCrawlInterval("3")).toBe(3);
     expect(parseCrawlInterval("6")).toBe(6);
     expect(parseCrawlInterval("12")).toBe(12);
     const last = "2026-12-19T00:00:00Z";
+    expect(sourceIsDue(last, 3, Date.parse("2026-12-19T02:59:59Z"))).toBe(false);
+    expect(sourceIsDue(last, 3, Date.parse("2026-12-19T03:00:00Z"))).toBe(true);
     expect(sourceIsDue(last, 6, Date.parse("2026-12-19T05:59:59Z"))).toBe(false);
     expect(sourceIsDue(last, 6, Date.parse("2026-12-19T06:00:00Z"))).toBe(true);
     expect(sourceIsDue(last, 12, Date.parse("2026-12-19T06:00:00Z"))).toBe(false);
     expect(sourceIsDue(null, 6, Date.parse(last))).toBe(true);
+  });
+  it("načte oba parametry z CARS-EU a použije výchozí 3 hodiny a 6 stránek", async () => {
+    const mock = vi.fn().mockResolvedValueOnce(Response.json([
+      { key: "aggregator_interval_hours", value: "3" },
+      { key: "aggregator_sauto_pages_per_run", value: "6" },
+    ])).mockResolvedValueOnce(Response.json([
+      { key: "aggregator_interval_hours", value: "12" },
+      { key: "aggregator_sauto_pages_per_run", value: "8" },
+    ])).mockResolvedValueOnce(Response.json([]));
+    vi.stubGlobal("fetch", mock);
+    expect(await readConfiguredSources()).toMatchObject({ intervalHours: 3, sautoPages: 6 });
+    expect(mock.mock.calls[0]?.[0]).toContain("aggregator_interval_hours,aggregator_sauto_pages_per_run");
+    expect(await readConfiguredSources()).toMatchObject({ intervalHours: 12, sautoPages: 8 });
+    expect(await readConfiguredSources()).toMatchObject({ intervalHours: 3, sautoPages: 6 });
+  });
+  it("mění počet stránek Sauto včetně pokračování kurzoru a drží bezpečný limit", () => {
+    expect(parseSautoPageCount("6")).toBe(6);
+    for (const value of [undefined, null, "", "chyba", "2", "9", "3.5"]) expect(parseSautoPageCount(value)).toBe(6);
+    expect(sautoPageOffsets(240, 3)).toEqual([0, 40, 240]);
+    expect(sautoPageOffsets(240, 8)).toEqual([0, 40, 240, 280, 320, 360, 400, 440]);
+    expect(nextSautoOffset(240, Array.from({ length: 8 }, () => ({ total: 1000 })))).toBe(480);
   });
   it("ze zadaného seznamu přijme jen HTTPS adresy a pozná podporovaný web", () => {
     expect(parseSourceList("https://auto.bazos.cz\nhttp://nebezpecne.cz, ftp://x.cz; https://user:pw@a.cz/ https://www.tipcars.com/?a=1#b")).toEqual(["https://auto.bazos.cz/", "https://www.tipcars.com/"]);

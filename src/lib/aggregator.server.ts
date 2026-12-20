@@ -15,10 +15,17 @@ const DEFAULT_SOURCES = ["https://auto.bazos.cz/", "https://www.sauto.cz/", "htt
 export const TIPCARS_PENDING_STATUS = "Čeká na registrační kód schváleného XML-exportu TipCars; inzeráty se zatím nenačítají";
 const SETTINGS_KEY = "aggregator_sources";
 const INTERVAL_KEY = "aggregator_interval_hours";
+const SAUTO_PAGES_KEY = "aggregator_sauto_pages_per_run";
 
 export function parseCrawlInterval(value: string | null | undefined): number {
   const hours = Number(value);
-  return Number.isInteger(hours) && hours >= 1 && hours <= 168 ? hours : 6;
+  return Number.isInteger(hours) && hours >= 1 && hours <= 168 ? hours : 3;
+}
+
+/** Keep the page budget bounded so thirty rechecks still fit in one invocation. */
+export function parseSautoPageCount(value: string | null | undefined): number {
+  const pages = Number(value);
+  return Number.isInteger(pages) && pages >= 3 && pages <= 8 ? pages : 6;
 }
 
 export function sourceIsDue(lastRunAt: string | null, hours: number, now: number): boolean {
@@ -188,10 +195,10 @@ export function parseSautoListings(payload: unknown, currentYear: number): { row
   return { rows, total };
 }
 
-/** Two fresh pages plus four rotating pages; a failed background page never advances the cursor past it. */
-export function sautoPageOffsets(cursor: number): number[] {
+/** Two fresh pages plus a configurable rotating budget; failed pages never advance the cursor. */
+export function sautoPageOffsets(cursor: number, pageCount = 6): number[] {
   const start = Math.max(80, Math.floor(cursor / 40) * 40);
-  return [0, 40, start, start + 40, start + 80, start + 120];
+  return [0, 40, ...Array.from({ length: parseSautoPageCount(String(pageCount)) - 2 }, (_, index) => start + index * 40)];
 }
 
 export function nextSautoOffset(cursor: number, pages: Array<{ total: number } | null>): number {
@@ -260,19 +267,19 @@ export async function isListingPublished(url: string, host: string): Promise<boo
   } catch { return null; }
 }
 
-async function readConfiguredSources(): Promise<{ urls: string[]; intervalHours: number }> {
+export async function readConfiguredSources(): Promise<{ urls: string[]; intervalHours: number; sautoPages: number }> {
   try {
-    const response = await fetch(`${CARS_EU_URL}/rest/v1/ka_settings?select=key,value&key=in.(${SETTINGS_KEY},${INTERVAL_KEY})`, { headers: { apikey: CARS_EU_ANON, Authorization: `Bearer ${CARS_EU_ANON}` }, signal: AbortSignal.timeout(10_000) });
+    const response = await fetch(`${CARS_EU_URL}/rest/v1/ka_settings?select=key,value&key=in.(${SETTINGS_KEY},${INTERVAL_KEY},${SAUTO_PAGES_KEY})`, { headers: { apikey: CARS_EU_ANON, Authorization: `Bearer ${CARS_EU_ANON}` }, signal: AbortSignal.timeout(10_000) });
     if (!response.ok) {
       console.error(`aggregator sources read failed [${response.status}]: ${await response.text()}`);
-      return { urls: DEFAULT_SOURCES, intervalHours: 6 };
+      return { urls: DEFAULT_SOURCES, intervalHours: 3, sautoPages: 6 };
     }
     const rows = (await response.json()) as Array<{ key: string; value: string | null }>;
     const urls = parseSourceList(rows.find((row) => row.key === SETTINGS_KEY)?.value);
-    return { urls: urls.length ? urls : DEFAULT_SOURCES, intervalHours: parseCrawlInterval(rows.find((row) => row.key === INTERVAL_KEY)?.value) };
+    return { urls: urls.length ? urls : DEFAULT_SOURCES, intervalHours: parseCrawlInterval(rows.find((row) => row.key === INTERVAL_KEY)?.value), sautoPages: parseSautoPageCount(rows.find((row) => row.key === SAUTO_PAGES_KEY)?.value) };
   } catch (error) {
     console.error("aggregator sources read error", error);
-    return { urls: DEFAULT_SOURCES, intervalHours: 6 };
+    return { urls: DEFAULT_SOURCES, intervalHours: 3, sautoPages: 6 };
   }
 }
 
@@ -281,7 +288,7 @@ function fail(step: string, error: { message: string } | null): void {
 }
 
 export async function runAggregator(db: Db): Promise<{ source: string | null; status: string }> {
-  const { urls, intervalHours } = await readConfiguredSources();
+  const { urls, intervalHours, sautoPages } = await readConfiguredSources();
   const exportCode = tipcarsCode(process.env["TIPCARS_EXPORT_CODE"]);
   const ready = (kind: string) => canCrawlSource(kind, exportCode !== "");
   const upsert = await db.from("aggregator_sources").upsert(
@@ -328,7 +335,7 @@ export async function runAggregator(db: Db): Promise<{ source: string | null; st
     let nextOffset: number | null = null;
     let crawledTargets: string[] = [];
     if (source.kind === "sauto") {
-      const offsets = sautoPageOffsets(source.crawl_offset);
+      const offsets = sautoPageOffsets(source.crawl_offset, sautoPages);
       const pages = await Promise.all(offsets.map(async (offset) => {
         const url = `https://${host}/api/v1/items/search?category_id=838&limit=40&offset=${offset}&sort=-create_date`;
         try { return parseSautoListings(JSON.parse(await fetchSourcePage(url, host, true)), currentYear); }
