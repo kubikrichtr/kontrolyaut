@@ -236,6 +236,7 @@ function TypePricesPanel({ listing, onSimilar }: { listing: AggregatorListing; o
   const difference = benchmark ? priceDifferencePercent(listing.price_czk, benchmark.price) : null;
   return (
     <div className="space-y-4 text-sm" data-testid="agg-type-prices">
+      <p className="text-muted-foreground">Srovnání stejné značky a modelu ze všech sledovaných zdrojů, včetně Arvalu.</p>
       {data.years && <TypeBlock title={`Ročníky ${data.years.yearFrom}–${data.years.yearTo}`} prices={data.years} />}
       <TypeBlock title="Všechny ročníky modelu" prices={data.model} />
       <div className="rounded-xl border p-4">

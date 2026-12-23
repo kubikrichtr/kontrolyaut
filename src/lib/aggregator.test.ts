@@ -317,6 +317,28 @@ describe("agregátor – Arval", () => {
     expect(parseArvalListings(card("/cz/prodej/ojeta-vozidla/mercedes/vito-116cdi-l-kawa/93001/cena-s-dph/", "Mercedes Vito W447", "Vito 116CDI L KAWA", usage("120 000 km", "01/2021"), "520 000 Kč", ["Nafta, Převodovka automatická"]), page, 2026))
       .toEqual({ hasNext: false, rows: [expect.objectContaining({ brand: "Mercedes-Benz", model: "Vito" })] });
   });
+  it.each([
+    ["Kia", "Kia ProCeed '19", "ProCeed"],
+    ["Cupra", "Cupra Formentor '21", "Formentor"],
+    ["Cupra", "Cupra Born", "Born"],
+    ["Citroën", "Citroen Jumper ChassisCab", "Jumper"],
+    ["Peugeot", "Peugeot Boxer-LCV-2014", "Boxer"],
+    ["Ford", "Ford TransitConnect", "Transit Connect"],
+    ["Ford", "Ford * Trans.Connect '18", "Transit Connect"],
+    ["Volkswagen", "Volkswagen ID Buzz '22", "ID. Buzz"],
+    ["Volkswagen", "Volkswagen Taigo '21", "Taigo"],
+    ["Nissan", "Nissan *Townstar '23 BEV", "Townstar"],
+    ["Opel", "Opel * Movano '22", "Movano"],
+    ["Renault", "Renault Express", "Express"],
+    ["Jeep", "Jeep Compass", "Compass"],
+    ["Lexus", "Lexus UX-ZA10-2018", "UX"],
+    ["DS", "DS DS7", "DS7"],
+    ["Vauxhall", "Vauxhall Insignia Sports Tourer", "Insignia"],
+  ])("model Arvalu %s / %s zpřístupní ceny a podobné vozy", (brand, title, model) => {
+    const row = parseArvalListings(card("/cz/prodej/ojeta-vozidla/auto/test/93001/cena-s-dph/", title, "", usage("120 000 km", "01/2021"), "520 000 Kč", ["Benzín, Převodovka automatická"]), page, 2026).rows[0];
+    expect(row).toMatchObject({ brand, model, year: 2021, fuel: "benzín" });
+    expect(similarSearch(row!)).toEqual({ brand, model, yearFrom: 2019, yearTo: 2023, fuel: "benzín" });
+  });
   it("značku pozná podle začátku názvu ve tvaru, který používá vyhledávání", () => {
     expect(knownBrand("Citroen Jumper")).toBe("Citroën");
     expect(knownBrand("Mercedes Vito W447")).toBe("Mercedes-Benz");

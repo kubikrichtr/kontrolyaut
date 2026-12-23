@@ -9,26 +9,31 @@ const MODELS: Record<string, string[]> = {
   "Alfa Romeo": ["Giulietta", "Giulia", "Stelvio", "Tonale", "MiTo", "159", "147", "156"],
   Audi: ["A1", "A3", "A4", "A5", "A6", "A7", "A8", "Q2", "Q3", "Q5", "Q7", "Q8", "TT", "e-tron"],
   BMW: ["X1", "X2", "X3", "X4", "X5", "X6", "X7", "i3", "i4", "iX", "Z4", "M3", "M5"],
-  Citroën: ["Berlingo", "C1", "C3", "C4", "C5", "C8", "Jumpy", "Xsara", "DS3", "DS4", "DS5"],
+  Citroën: ["Jumper", "Berlingo", "C1", "C3", "C4", "C5", "C8", "Jumpy", "Xsara", "DS3", "DS4", "DS5"],
+  Cupra: ["Formentor", "Born", "Leon", "Ateca"],
+  DS: ["DS7"],
+  Jeep: ["Compass"],
+  Lexus: ["UX"],
+  Vauxhall: ["Insignia"],
   Dacia: ["Duster", "Sandero", "Logan", "Dokker", "Lodgy", "Jogger", "Spring"],
   Fiat: ["500", "Panda", "Punto", "Tipo", "Doblo", "Bravo", "Ducato", "Stilo"],
-  Ford: ["Fiesta", "Focus", "Mondeo", "Kuga", "S-Max", "Galaxy", "C-Max", "Puma", "EcoSport", "Mustang", "Ranger", "Transit", "Fusion", "Edge"],
+  Ford: ["Transit Connect", "Fiesta", "Focus", "Mondeo", "Kuga", "S-Max", "Galaxy", "C-Max", "Puma", "EcoSport", "Mustang", "Ranger", "Transit", "Fusion", "Edge"],
   Honda: ["Civic", "CR-V", "HR-V", "Jazz", "Accord"],
   Hyundai: ["i10", "i20", "i30", "i40", "ix20", "ix35", "Tucson", "Kona", "Santa Fe", "Ioniq", "Bayon"],
   Chevrolet: ["Aveo", "Cruze", "Captiva", "Spark", "Orlando", "Lacetti", "Camaro"],
-  Kia: ["Ceed", "Sportage", "Rio", "Picanto", "Sorento", "Stonic", "Niro", "Venga", "Carens", "XCeed", "EV6"],
+  Kia: ["ProCeed", "Ceed", "Sportage", "Rio", "Picanto", "Sorento", "Stonic", "Niro", "Venga", "Carens", "XCeed", "EV6"],
   Mazda: ["CX-3", "CX-30", "CX-5", "CX-60", "CX-7", "MX-5", "2", "3", "5", "6"],
   "Mercedes-Benz": ["GLA", "GLB", "GLC", "GLE", "GLK", "GLS", "CLA", "CLS", "Vito", "Sprinter", "Viano", "Třída A", "Třída B", "Třída C", "Třída E", "Třída S", "ML"],
   Mitsubishi: ["Outlander", "ASX", "Lancer", "Colt", "Pajero", "L200", "Space Star", "Eclipse Cross"],
-  Nissan: ["Qashqai", "Juke", "X-Trail", "Micra", "Leaf", "Navara", "Note"],
-  Opel: ["Astra", "Corsa", "Insignia", "Zafira", "Meriva", "Mokka", "Vectra", "Crossland", "Grandland", "Vivaro"],
-  Peugeot: ["2008", "3008", "5008", "206", "207", "208", "307", "308", "407", "508", "Partner", "Expert", "Rifter"],
-  Renault: ["Clio", "Megane", "Scenic", "Captur", "Kadjar", "Laguna", "Talisman", "Koleos", "Twingo", "Kangoo", "Trafic", "Master", "Thalia", "Fluence", "Zoe", "Arkana"],
+  Nissan: ["Townstar", "Qashqai", "Juke", "X-Trail", "Micra", "Leaf", "Navara", "Note"],
+  Opel: ["Movano", "Astra", "Corsa", "Insignia", "Zafira", "Meriva", "Mokka", "Vectra", "Crossland", "Grandland", "Vivaro"],
+  Peugeot: ["Boxer", "2008", "3008", "5008", "206", "207", "208", "307", "308", "407", "508", "Partner", "Expert", "Rifter"],
+  Renault: ["Express", "Clio", "Megane", "Scenic", "Captur", "Kadjar", "Laguna", "Talisman", "Koleos", "Twingo", "Kangoo", "Trafic", "Master", "Thalia", "Fluence", "Zoe", "Arkana"],
   Seat: ["Leon", "Ibiza", "Ateca", "Arona", "Tarraco", "Alhambra", "Altea", "Toledo", "Mii"],
   Suzuki: ["Vitara", "Swift", "SX4", "S-Cross", "Jimny", "Ignis", "Baleno"],
   Škoda: ["Octavia", "Fabia", "Superb", "Kodiaq", "Karoq", "Kamiq", "Scala", "Rapid", "Yeti", "Roomster", "Citigo", "Enyaq", "Felicia", "Favorit"],
   Toyota: ["Yaris", "Corolla", "Auris", "Avensis", "RAV4", "C-HR", "Aygo", "Hilux", "Land Cruiser", "Prius", "Proace", "Verso", "Camry"],
-  Volkswagen: ["Golf", "Passat", "Tiguan", "Touran", "Polo", "Touareg", "Caddy", "Sharan", "Arteon", "T-Roc", "T-Cross", "Up", "Jetta", "Transporter", "Multivan", "Caravelle", "Amarok", "ID.3", "ID.4", "Scirocco", "Beetle"],
+  Volkswagen: ["ID. Buzz", "Taigo", "Golf", "Passat", "Tiguan", "Touran", "Polo", "Touareg", "Caddy", "Sharan", "Arteon", "T-Roc", "T-Cross", "Up", "Jetta", "Transporter", "Multivan", "Caravelle", "Amarok", "ID.3", "ID.4", "Scirocco", "Beetle"],
   Volvo: ["XC40", "XC60", "XC70", "XC90", "V40", "V50", "V60", "V70", "V90", "S40", "S60", "S80", "S90", "C30"],
 };
 
@@ -47,7 +52,7 @@ const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$
 function findModel(brand: string | null, title: string): string | null {
   const models = brand ? MODELS[brand] : undefined;
   if (!models) return null;
-  const text = fold(title);
+  const text = fold(title).replace(/\btrans(?:it|\.)\s*connect\b/g, "transit connect").replace(/\bid[. ]+buzz\b/g, "id. buzz");
   if (brand === "Mercedes-Benz") {
     const klass = /(?:^|[^a-z0-9])([abces])[ -]?(?:klasse|class|trida|\d{3})/.exec(text);
     if (klass?.[1]) return `Třída ${klass[1].toUpperCase()}`;
