@@ -12,7 +12,8 @@ export const RECHECKS_PER_RUN = 30;
 export const RECHECK_AFTER_HOURS = 12;
 const MAX_HTML_BYTES = 2_000_000;
 export const ARVAL_SOURCE = "https://www.arvalauto.cz/nabidka-vozu/prodej/ojeta-vozidla/";
-const DEFAULT_SOURCES = ["https://auto.bazos.cz/", "https://www.sauto.cz/", "https://www.tipcars.com/", ARVAL_SOURCE];
+export const SBAZAR_SOURCE = "https://www.sbazar.cz/";
+const DEFAULT_SOURCES = ["https://auto.bazos.cz/", "https://www.sauto.cz/", "https://www.tipcars.com/", ARVAL_SOURCE, SBAZAR_SOURCE];
 /** Arval lists 18 cars a page; six pages a run walk its whole offer in about a day. */
 const ARVAL_PAGES_PER_RUN = 6;
 export const TIPCARS_PENDING_STATUS = "Čeká na registrační kód schváleného XML-exportu TipCars; inzeráty se zatím nenačítají";
@@ -59,15 +60,16 @@ export type ParsedListing = {
 
 const clean = (value: string | null | undefined) => (value ?? "").replace(/\s+/g, " ").trim();
 
-export function sourceKind(url: string): "bazos" | "sauto" | "tipcars" | "arval" | "unsupported" {
+export function sourceKind(url: string): "bazos" | "sauto" | "tipcars" | "arval" | "sbazar" | "unsupported" {
   const host = new URL(url).hostname;
+  if (["sbazar.cz", "www.sbazar.cz"].includes(host)) return "sbazar";
   if (["arvalauto.cz", "www.arvalauto.cz"].includes(host)) return "arval";
   return host === "auto.bazos.cz" ? "bazos" : ["sauto.cz", "www.sauto.cz"].includes(host) ? "sauto" : ["tipcars.com", "www.tipcars.com"].includes(host) ? "tipcars" : "unsupported";
 }
 
 /** Pending integrations must not consume a turn meant for a working crawler; TipCars works once its export code is stored. */
 export function canCrawlSource(kind: string, tipcarsReady?: boolean): boolean {
-  return kind === "bazos" || kind === "sauto" || kind === "arval" || (kind === "tipcars" && tipcarsReady === true);
+  return kind === "bazos" || kind === "sauto" || kind === "arval" || kind === "sbazar" || (kind === "tipcars" && tipcarsReady === true);
 }
 
 /** TipCars export rules allow about two downloads a day, whatever the shared interval says. */
@@ -197,6 +199,81 @@ export function parseSautoListings(payload: unknown, currentYear: number): { row
     });
   }
   return { rows, total };
+}
+
+/** Public JSON only; a bounded fresh window plus a rotating window covers older ads. */
+export function sbazarPageUrl(host: string, offset: number, limit = 16): string {
+  if (!["sbazar.cz", "www.sbazar.cz"].includes(host)) throw new Error("Unexpected Sbazar host");
+  return `https://${host}/api/v1/items/search?category_id=170&limit=${Math.min(16, Math.max(1, limit))}&offset=${Math.max(0, Math.trunc(offset) || 0)}&sort=-create_date`;
+}
+
+export function nextSbazarCursor(cursor: number, count: number, total: number): number {
+  const next = Math.max(8, Math.trunc(cursor) || 8) + count;
+  return count === 0 || next >= total ? 8 : next;
+}
+
+const SBAZAR_CAR_CATEGORIES = new Set([170, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 171, 172, 173, 192, 193, 194, 195, 196, 197, 198, 199, 208, 209, 211, 212, 213, 214, 215, 216, 217, 218, 227, 263, 293, 747, 808, 809, 810, 811, 812, 848, 849, 850]);
+const SBAZAR_PARTS = /(?:na|náhradní) díly|rozprod[aá]|rozeb[ií]r|(?:přední|zadní) (?:sklo|nárazník|světlo)|autorádio|motor samotný|poptáv|koupím/i;
+
+function sbazarCar(item: Record<string, unknown>): boolean {
+  return SBAZAR_CAR_CATEGORIES.has(Number(object(item["category"])["id"])) && !SBAZAR_PARTS.test(text(item["name"])) && item["sold"] !== true && (item["status"] === undefined || item["status"] === "active");
+}
+
+export function parseSbazarListings(payload: unknown, host: string): { candidates: Array<{ id: string; url: string }>; count: number; total: number } {
+  if (!["sbazar.cz", "www.sbazar.cz"].includes(host)) throw new Error("Unexpected Sbazar host");
+  const offers = object(payload);
+  const total = integer(object(offers["pagination"])["total"], 0, 10_000_000);
+  if (!Array.isArray(offers["results"]) || total === null || (offers["status_code"] !== undefined && offers["status_code"] !== 200)) throw new Error("Invalid Sbazar list");
+  const candidates: Array<{ id: string; url: string }> = [];
+  for (const raw of offers["results"]) {
+    const item = object(raw);
+    const id = integer(item["id"], 1, Number.MAX_SAFE_INTEGER);
+    const slug = text(item["seo_name"]);
+    if (!id || !slug.startsWith(`${id}-`) || !/^[a-z0-9-]+$/.test(slug) || !sbazarCar(item)) continue;
+    candidates.push({ id: String(id), url: `https://${host}/inzerat/${slug}` });
+  }
+  return { candidates, count: offers["results"].length, total };
+}
+
+function sbazarDetailItem(payload: unknown, id: string): Record<string, unknown> {
+  const data = object(payload);
+  const item = object(data["result"]);
+  if ((data["status_code"] !== undefined && data["status_code"] !== 200) || String(item["id"]) !== id) throw new Error("Sbazar ID mismatch");
+  return item;
+}
+
+/** Only selected car facts are persisted; contact details, VIN and seller profiles are discarded. */
+export function parseSbazarDetail(payload: unknown, url: string, currentYear: number): ParsedListing | null {
+  const target = new URL(url);
+  if (!["sbazar.cz", "www.sbazar.cz"].includes(target.hostname) || target.protocol !== "https:") throw new Error("Unexpected Sbazar address");
+  const id = /^\/inzerat\/(\d+)-/.exec(target.pathname)?.[1];
+  if (!id) throw new Error("Invalid Sbazar detail URL");
+  const item = sbazarDetailItem(payload, id);
+  if (!sbazarCar(item)) return null;
+  const title = text(item["name"]).slice(0, 200);
+  if (!title) return null;
+  const description = text(item["description"]);
+  const brand = knownBrand(text(object(item["manufacturer_cb"])["name"])) ?? knownBrand(title) ?? (Number(object(item["category"])["id"]) === 170 ? null : text(object(item["category"])["name"]) || null);
+  const facts = extractVehicleFacts(brand, title.replace(/\d+(?:[.,]\d+)?\s*kwh\b/gi, ""), description.replace(/\d+(?:[.,]\d+)?\s*kwh\b/gi, ""), currentYear);
+  const registered = /(?:v provozu od|první registrace)\s*:\s*\d{1,2}\.\d{1,2}\.(\d{4})/i.exec(description)?.[1];
+  const production = /(?:\brok(?: výroby)?|\br\.?\s*v\.?)\s*:?\s*((?:19|20)\d{2})/i.exec(description)?.[1];
+  const year = (production ? integer(Number(production), 1900, currentYear) : null) ?? (registered ? integer(Number(registered), 1900, currentYear) : null) ?? facts.year;
+  const gearbox = /Převodovka\s*:\s*(Manuální|Automatická)/i.exec(description)?.[1];
+  const transmission = gearbox ? (/manu/i.test(gearbox) ? "manuál" : "automat") : facts.transmission;
+  const image = Array.isArray(item["images"]) ? text(object(item["images"][0])["url"]) : "";
+  let imageUrl: string | null = null;
+  try {
+    const photo = new URL(image.startsWith("//") ? `https:${image}` : image);
+    if (photo.protocol === "https:" && /(?:^|\.)sdn\.cz$/.test(photo.hostname) && !photo.username && !photo.password && !photo.port) {
+      photo.search = "?fl=exf|res,640,480,3|jpg,80,,1";
+      imageUrl = photo.href;
+    }
+  } catch { /* Missing photo. */ }
+  const locality = object(item["locality"]);
+  const snippet = [year ? `Rok ${year}` : "", facts.mileage_km !== null ? `${facts.mileage_km} km` : "", facts.fuel, transmission, facts.power_kw ? `${facts.power_kw} kW` : ""].filter(Boolean).join(", ");
+  return { external_id: id, url, title, snippet, brand, ...facts, model: text(object(item["model_cb"])["name"]).slice(0, 40) || facts.model, year, transmission,
+    price_czk: item["price_by_agreement"] === true ? null : integer(item["price"], 5_000, 50_000_000), image_url: imageUrl,
+    locality: (text(locality["municipality"]) || text(locality["district"])).slice(0, 80) || null, postal_code: text(locality["zip"]).slice(0, 10) || null, posted_on: isoDate(item["create_date"]) };
 }
 
 const ARVAL_DETAIL = /^\/cz\/prodej\/ojeta-vozidla\/[a-z0-9-]+\/[a-z0-9-]+\/(\d+)\/cena-s-dph\/$/;
@@ -330,9 +407,19 @@ export async function checkListing(url: string, host: string): Promise<ListingCh
     const kind = sourceKind(url);
     if (!canCrawlSource(kind)) return none(null);
     const id = /\/(\d+)$/.exec(target.pathname)?.[1];
-    const checkUrl = kind === "sauto" && id ? `https://${host}/api/v1/items/${id}` : url;
-    const response = await fetch(checkUrl, { redirect: "manual", signal: AbortSignal.timeout(10_000), headers: { Accept: kind === "sauto" ? "application/json" : "text/html", "User-Agent": "Mozilla/5.0 (compatible; kontrolyaut.cz srovnavac)" } });
+    const sbazarId = kind === "sbazar" ? /^\/inzerat\/(\d+)-/.exec(target.pathname)?.[1] : null;
+    if (kind === "sbazar" && (!sbazarId || target.protocol !== "https:")) return none(null);
+    const checkUrl = kind === "sbazar" ? `https://${host}/api/v1/items/${sbazarId}` : kind === "sauto" && id ? `https://${host}/api/v1/items/${id}` : url;
+    const response = await fetch(checkUrl, { redirect: "manual", signal: AbortSignal.timeout(10_000), headers: { Accept: kind === "sauto" || kind === "sbazar" ? "application/json" : "text/html", "User-Agent": "Mozilla/5.0 (compatible; kontrolyaut.cz srovnavac)" } });
     const { status } = response;
+    if (kind === "sbazar") {
+      if (status === 404 || status === 410) { await response.body?.cancel(); return none(false); }
+      if (status !== 200 || !response.body) { await response.body?.cancel(); return none(null); }
+      const item = sbazarDetailItem(JSON.parse(await readBounded(response.body)), sbazarId!);
+      if (item["sold"] === true || item["status"] === "inactive" || item["status"] === "deleted") return none(false);
+      if (item["status"] !== "active") return none(null);
+      return { published: true, price: item["price_by_agreement"] === true ? null : integer(item["price"], 5_000, 50_000_000) };
+    }
     if (status === 200 && kind === "sauto" && response.body) {
       const item = object(object(JSON.parse(await readBounded(response.body)))["result"]);
       const state = item["status"];
@@ -387,7 +474,7 @@ export async function runAggregator(db: Db): Promise<{ source: string | null; st
   const exportCode = tipcarsCode(process.env["TIPCARS_EXPORT_CODE"]);
   const ready = (kind: string) => canCrawlSource(kind, exportCode !== "");
   const upsert = await db.from("aggregator_sources").upsert(
-    urls.map((url) => ({ url, name: sourceKind(url) === "bazos" ? "Bazoš" : sourceKind(url) === "sauto" ? "Sauto" : sourceKind(url) === "tipcars" ? "TipCars" : sourceKind(url) === "arval" ? "Arval" : new URL(url).hostname.replace(/^www\./, ""), kind: sourceKind(url), active: true,
+    urls.map((url) => ({ url, name: sourceKind(url) === "bazos" ? "Bazoš" : sourceKind(url) === "sauto" ? "Sauto" : sourceKind(url) === "tipcars" ? "TipCars" : sourceKind(url) === "arval" ? "Arval" : sourceKind(url) === "sbazar" ? "Sbazar" : new URL(url).hostname.replace(/^www\./, ""), kind: sourceKind(url), active: true,
       ...(!ready(sourceKind(url)) ? { last_status: sourceKind(url) === "tipcars" ? TIPCARS_PENDING_STATUS : "Tento web zatím neumíme načítat" } : {}),
     })),
     { onConflict: "url" },
@@ -421,7 +508,7 @@ export async function runAggregator(db: Db): Promise<{ source: string | null; st
       throw error;
     }
   }
-  if (!["bazos", "sauto", "arval"].includes(source.kind)) return finish("Tento web zatím neumíme načítat");
+  if (!["bazos", "sauto", "arval", "sbazar"].includes(source.kind)) return finish("Tento web zatím neumíme načítat");
 
   try {
     const host = new URL(source.url).hostname;
@@ -440,6 +527,25 @@ export async function runAggregator(db: Db): Promise<{ source: string | null; st
       for (const row of pages.flatMap((page) => page?.rows ?? [])) rows.set(row.external_id, row);
       if (!rows.size && pages.some((page) => page && page.total > 0)) return finish("Výpis Sauto neobsahuje rozpoznané vozy, ověřte zdroj");
       nextOffset = nextSautoOffset(source.crawl_offset, pages);
+    } else if (source.kind === "sbazar") {
+      const offset = Math.max(8, source.crawl_offset);
+      const [fresh, background] = await Promise.all([0, offset].map(async (start) => parseSbazarListings(JSON.parse(await fetchSourcePage(sbazarPageUrl(host, start, start === 0 ? 8 : 16), host, true)), host)));
+      // Eight fresh ads and sixteen rotating ads, at most 24 details + 2 list requests + 30 rechecks.
+      const selected = new Map([...(fresh?.candidates ?? []), ...(background?.candidates ?? [])].map((row) => [row.id, row]));
+      let detailFailed = false;
+      for (const batchStart of [0, 6, 12, 18]) {
+        const batch = [...selected.values()].slice(batchStart, batchStart + 6);
+        const parsed = await Promise.all(batch.map(async (candidate) => {
+          try { return parseSbazarDetail(JSON.parse(await fetchSourcePage(`https://${host}/api/v1/items/${candidate.id}`, host, true)), candidate.url, currentYear); }
+          catch { detailFailed = true; return null; }
+        }));
+        for (const row of parsed) if (row) rows.set(row.external_id, row);
+      }
+      nextOffset = detailFailed ? source.crawl_offset : nextSbazarCursor(offset, background?.count ?? 0, background?.total ?? 0);
+      if (!rows.size) {
+        if (!detailFailed) fail("source cursor", (await db.from("aggregator_sources").update({ crawl_offset: nextOffset }).eq("id", source.id)).error);
+        return finish("Sbazar nevrátil rozpoznané detaily vozů, zkusíme to při dalším běhu");
+      }
     } else if (source.kind === "arval") {
       const numbers = arvalPages(source.crawl_offset);
       const pages = await Promise.all(numbers.map(async (number) => {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { aggregatorSearchSchema, knownBrand, similarSearch, typeBenchmark, priceDifferencePercent, toTypePrices, nextPriceCheck, daysOnMarket, extractVehicleFacts, formatDays, parsePriceCzk, priceTimeline, removalWindowDays, toAggregatorStats } from "./aggregator";
-import { parseArvalListings, arvalPages, nextArvalPage, parseArvalDetailPrice, parseSautoPageCount, readConfiguredSources, parseCrawlInterval, sourceIsDue, canCrawlSource, RECHECKS_PER_RUN, RECHECK_AFTER_HOURS, isListingPublished, checkListing, parseBazosDetailPrice, nextSautoOffset, parseBazosCategories, parseBazosListings, parseSautoListings, parseSourceList, sautoPageOffsets, sourceKind } from "./aggregator.server";
+import { parseSbazarListings, parseSbazarDetail, sbazarPageUrl, nextSbazarCursor, parseArvalListings, arvalPages, nextArvalPage, parseArvalDetailPrice, parseSautoPageCount, readConfiguredSources, parseCrawlInterval, sourceIsDue, canCrawlSource, RECHECKS_PER_RUN, RECHECK_AFTER_HOURS, isListingPublished, checkListing, parseBazosDetailPrice, nextSautoOffset, parseBazosCategories, parseBazosListings, parseSautoListings, parseSourceList, sautoPageOffsets, sourceKind } from "./aggregator.server";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -373,5 +373,57 @@ describe("agregátor – Arval", () => {
     expect(await checkListing(url, "www.arvalauto.cz")).toEqual({ published: null, price: null });
     fetchMock.mockResolvedValueOnce(new Response("", { status: 503 }));
     expect(await checkListing(url, "www.arvalauto.cz")).toEqual({ published: null, price: null });
+  });
+});
+
+
+describe("agregátor – Sbazar", () => {
+  const item = { id: 235693008, seo_name: "235693008-skoda-octavia", name: "Škoda Octavia RS", category: { id: 152, name: "Škoda" }, status: "active", price: 840000, create_date: "2026-11-09T14:28:02", description: "Stav tachometru: 29513 km\nV provozu od: 22.07.2025\nVIN: TMBAV8NX5SM055355\nPalivo: Benzín\nVýkon: 195 kW\nKlimatizace: Automatická\nPřevodovka: Manuální\nSTK do: 22.07.2029\nKontakt: Josef Novák +420800121111", images: [{ url: "//d46-a.sdn.cz/car.jpeg" }], locality: { municipality: "Praha", street: "Soukromá", zip: "15800" }, phone: "+420800121111", user: { name: "Josef Novák" } };
+  const url = "https://www.sbazar.cz/inzerat/235693008-skoda-octavia";
+  it("povolí jen přesný host a vozidla z automobilových rubrik, nikoli díly", () => {
+    expect(sourceKind("https://www.sbazar.cz/")).toBe("sbazar");
+    expect(sourceKind("https://sbazar.cz/")).toBe("sbazar");
+    expect(sourceKind("https://www.sbazar.cz.evil.test/")).toBe("unsupported");
+    expect(canCrawlSource("sbazar")).toBe(true);
+    const payload = { pagination: {total:5}, results: [item, { ...item, category: { id: 4 } }, { ...item, name: "Škoda Octavia na díly" }, { ...item, sold: true }, { ...item, seo_name: "235693008-https://evil.test" }] };
+    expect(parseSbazarListings(payload, "www.sbazar.cz")).toEqual({ candidates: [{ id: "235693008", url }], count: 5, total: 5 });
+    expect(() => parseSbazarListings("<html>Login</html>", "www.sbazar.cz")).toThrow();
+    expect(() => sbazarPageUrl("evil.test", 1)).toThrow();
+  });
+  it("přečte cenu, rok, nájezd a fotografii bez kontaktů, VIN a záměny klimatizace za převodovku", () => {
+    const row = parseSbazarDetail(({ result: item }), url, 2026);
+    expect(row).toMatchObject({ price_czk: 840000, year: 2025, mileage_km: 29513, fuel: "benzín", transmission: "manuál", power_kw: 195, brand: "Škoda", model: "Octavia", posted_on: "2026-11-09", image_url: "https://d46-a.sdn.cz/car.jpeg?fl=exf|res,640,480,3|jpg,80,,1" });
+    expect(JSON.stringify(row)).not.toMatch(/Novák|800121111|TMBAV8|Soukromá/);
+    const missing = parseSbazarDetail(({ result: { ...item, description: "", price_by_agreement: true, images: [{ url: "https://evil.test/x" }] } }), url, 2026);
+    expect(missing).toMatchObject({ price_czk: null, image_url: null, year: null, mileage_km: null });
+    expect(() => parseSbazarDetail(({ result: { ...item, id: 42 } }), url, 2026)).toThrow();
+  });
+  it("nezamění kapacitu baterie v kWh za výkon motoru v kW", () => {
+    const electric = { ...item, name: "Hyundai Kona 64 kWh", category: { id: 208, name: "Hyundai" }, description: "Elektromobil, rok 2022, 63000 km" };
+    expect(parseSbazarDetail({ result: electric }, url, 2026)).toMatchObject({ power_kw: null, fuel: "elektro", year: 2022, mileage_km: 63000 });
+    expect(parseSbazarDetail({ result: { ...electric, description: "Elektromobil, výkon: 150 kW" } }, url, 2026)?.power_kw).toBe(150);
+  });
+  it("rotuje po šestnácti vozech bez vynechání zbytku stránky a vrací se po poslední", () => {
+    expect(nextSbazarCursor(0, 16, 58)).toBe(24);
+    expect(nextSbazarCursor(40, 16, 58)).toBe(56);
+    expect(nextSbazarCursor(56, 2, 58)).toBe(8);
+    expect(sbazarPageUrl("www.sbazar.cz", 2)).toBe("https://www.sbazar.cz/api/v1/items/search?category_id=170&limit=16&offset=2&sort=-create_date");
+  });
+  it("ověří cenu i zmizení a nikdy nepovažuje přihlášení či chybu za prodej", async () => {
+    const mock = vi.fn(); vi.stubGlobal("fetch", mock);
+    mock.mockResolvedValueOnce(Response.json(({ result: item })));
+    expect(await checkListing(url, "www.sbazar.cz")).toEqual({ published: true, price: 840000 });
+    for (const patch of [{ sold: true }, { status: "inactive" }, { status: "deleted" }]) {
+      mock.mockResolvedValueOnce(Response.json(({ result: { ...item, ...patch } })));
+      expect((await checkListing(url, "www.sbazar.cz")).published).toBe(false);
+    }
+    for (const status of [404, 410, 302, 403, 500]) {
+      mock.mockResolvedValueOnce(new Response(null, { status }));
+      expect((await checkListing(url, "www.sbazar.cz")).published).toBe([404, 410].includes(status) ? false : null);
+    }
+    for (const html of ["<h1>Login</h1>", ({ result: { ...item, id: 42 } })]) {
+      mock.mockResolvedValueOnce(typeof html === "string" ? new Response(html) : Response.json(html));
+      expect((await checkListing(url, "www.sbazar.cz")).published).toBeNull();
+    }
   });
 });

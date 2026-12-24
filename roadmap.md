@@ -26,3 +26,6 @@ Agregátor autobazarů na /srovnavac (skrytý, bez odkazu v nabídce, noindex):
 - [x] Arval je v seznamu `aggregator_sources` a na ostrém webu načten: po ručním obnovení 20. 12. 2026 má 324 aktivních inzerátů. U šesti skutečných vozů z různých stránek nabídky byla v prohlížeči ověřena shoda ceny, roku, nájezdu i odkazu s Arvalem.
 
 - [x] Doplněno 44 chybějících modelů Arvalu a jejich rozpoznávání při načítání nových inzerátů. Průměrné ceny a podobné vozy ověřeny na skutečných kartách Kia ProCeed a Cupra Formentor i na telefonu; srovnání zahrnuje všechny zdroje včetně Arvalu.
+
+- [x] Sbazar: veřejné JSON rozhraní osobních aut, 8 nejnovějších + 16 postupně procházených detailů na běh, fotografie, parametry a napojení na historii cen i ověřování zmizení. Skutečný zkušební běh načetl 24 vozů bez zápisu; aktivace čeká na sdílený seznam CARS-EU a publikování.
+- [ ] Aktivovat Sbazar přidáním https://www.sbazar.cz/ do seznamu zdrojů v administraci CARS-EU a publikováním; čeká na úpravu sdíleného seznamu v projektu CARS-EU.
