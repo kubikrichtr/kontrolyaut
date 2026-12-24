@@ -13,7 +13,8 @@ export const RECHECK_AFTER_HOURS = 12;
 const MAX_HTML_BYTES = 2_000_000;
 export const ARVAL_SOURCE = "https://www.arvalauto.cz/nabidka-vozu/prodej/ojeta-vozidla/";
 export const SBAZAR_SOURCE = "https://www.sbazar.cz/";
-const DEFAULT_SOURCES = ["https://auto.bazos.cz/", "https://www.sauto.cz/", "https://www.tipcars.com/", ARVAL_SOURCE, SBAZAR_SOURCE];
+export const ANNONCE_SOURCE = "https://www.annonce.cz/auto-moto.html";
+const DEFAULT_SOURCES = ["https://auto.bazos.cz/", "https://www.sauto.cz/", "https://www.tipcars.com/", ARVAL_SOURCE, SBAZAR_SOURCE, ANNONCE_SOURCE];
 /** Arval lists 18 cars a page; six pages a run walk its whole offer in about a day. */
 const ARVAL_PAGES_PER_RUN = 6;
 export const TIPCARS_PENDING_STATUS = "Čeká na registrační kód schváleného XML-exportu TipCars; inzeráty se zatím nenačítají";
@@ -60,8 +61,9 @@ export type ParsedListing = {
 
 const clean = (value: string | null | undefined) => (value ?? "").replace(/\s+/g, " ").trim();
 
-export function sourceKind(url: string): "bazos" | "sauto" | "tipcars" | "arval" | "sbazar" | "unsupported" {
+export function sourceKind(url: string): "bazos" | "sauto" | "tipcars" | "arval" | "sbazar" | "annonce" | "unsupported" {
   const host = new URL(url).hostname;
+  if (["annonce.cz", "www.annonce.cz"].includes(host)) return "annonce";
   if (["sbazar.cz", "www.sbazar.cz"].includes(host)) return "sbazar";
   if (["arvalauto.cz", "www.arvalauto.cz"].includes(host)) return "arval";
   return host === "auto.bazos.cz" ? "bazos" : ["sauto.cz", "www.sauto.cz"].includes(host) ? "sauto" : ["tipcars.com", "www.tipcars.com"].includes(host) ? "tipcars" : "unsupported";
@@ -69,7 +71,7 @@ export function sourceKind(url: string): "bazos" | "sauto" | "tipcars" | "arval"
 
 /** Pending integrations must not consume a turn meant for a working crawler; TipCars works once its export code is stored. */
 export function canCrawlSource(kind: string, tipcarsReady?: boolean): boolean {
-  return kind === "bazos" || kind === "sauto" || kind === "arval" || kind === "sbazar" || (kind === "tipcars" && tipcarsReady === true);
+  return kind === "bazos" || kind === "sauto" || kind === "arval" || kind === "sbazar" || kind === "annonce" || (kind === "tipcars" && tipcarsReady === true);
 }
 
 /** TipCars export rules allow about two downloads a day, whatever the shared interval says. */
@@ -85,6 +87,7 @@ export function parseSourceList(raw: string | null | undefined): string[] {
     try {
       const url = new URL(part);
       if (url.protocol !== "https:" || url.username || url.password || url.port) continue;
+      if (sourceKind(url.href) === "annonce") { urls.add(ANNONCE_SOURCE); continue; }
       url.hash = "";
       url.search = "";
       if (!url.pathname.endsWith("/")) url.pathname += "/";
@@ -92,6 +95,68 @@ export function parseSourceList(raw: string | null | undefined): string[] {
     } catch { /* Not an address. */ }
   }
   return [...urls].slice(0, 20);
+}
+
+const ANNONCE_DETAIL = /^\/inzerat\/[a-z0-9-]+-(\d+)-[a-z0-9]+\.html$/;
+
+/** Always crawl passenger-car offers, not the mixed auto/moto landing page. */
+export function annoncePageUrl(page: number): string {
+  return page <= 1 ? "https://www.annonce.cz/osobni-auta.html" : `https://www.annonce.cz/osobni-auta$18.html?page=${Math.max(2, Math.trunc(page))}`;
+}
+
+export function nextAnnoncePage(cursor: number, pages: Array<{ hasNext: boolean } | null>): number {
+  let next = Math.max(2, cursor);
+  for (const page of pages) {
+    if (!page) break;
+    if (!page.hasNext) return 2;
+    next += 1;
+  }
+  return next;
+}
+
+export function parseAnnonceListings(html: string, currentYear: number): { rows: ParsedListing[]; hasNext: boolean } {
+  const { document } = parseHTML(html);
+  const rows: ParsedListing[] = [];
+  for (const card of document.querySelectorAll(".rows .box.ext-item")) {
+    if (clean(card.querySelector(".request-type")?.textContent) !== "Nabídka") continue;
+    const link = card.querySelector("h2 a");
+    let url: URL;
+    try { url = new URL(link?.getAttribute("href") ?? "", ANNONCE_SOURCE); } catch { continue; }
+    const id = ANNONCE_DETAIL.exec(url.pathname)?.[1];
+    const title = clean(link?.textContent).slice(0, 200);
+    if (!id || !title || url.hostname !== "www.annonce.cz" || url.protocol !== "https:" || url.port || url.username || url.password) continue;
+    const attr = (key: string) => clean(card.querySelector(`th[data-name-id="${key}"]`)?.nextElementSibling?.textContent);
+    const brand = knownBrand(attr("manufacturer")) ?? knownBrand(title);
+    const description = clean(card.querySelector(".ad-desc")?.textContent).replace(/\d+[.,]?\d*\s*kWh\b/gi, "");
+    const facts = extractVehicleFacts(brand, `${title} ${attr("model")}`, description, currentYear);
+    // Climatronic is climate control, not an S-tronic gearbox.
+    facts.transmission = /\b(?:automat\w*|dsg|tiptronic|s-?tronic|cvt|steptronic)\b/i.test(`${title} ${description}`) ? "automat" : /\bmanu[áa]l\w*/i.test(description) ? "manuál" : null;
+    const date = /^(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})$/.exec(clean(card.querySelector(".ad-date")?.textContent));
+    const image = card.querySelector(".thumbnail img")?.getAttribute("src") ?? "";
+    // The free-form description can contain phones, VINs and names: persist only selected car facts.
+    rows.push({ external_id: id, url: url.href, title, brand, ...facts,
+      year: integer(Number(attr("year")), 1900, currentYear) ?? facts.year,
+      mileage_km: attr("mileage") ? integer(Number(attr("mileage").replace(/\D/g, "")), 0, 2_000_000) : facts.mileage_km,
+      snippet: [facts.fuel, facts.transmission, facts.power_kw ? `${facts.power_kw} kW` : null].filter(Boolean).join(", "),
+      price_czk: parsePriceCzk(card.querySelector(".mini-sticker")?.textContent ?? ""),
+      image_url: /^https:\/\/static\.annonce\.cz\/attachment\/[\d/]+\/[\d_]+\.jpg(?:\?|$)/.test(image) ? image : null,
+      locality: clean(card.querySelector(".attrs td.right a")?.textContent).slice(0, 80) || null,
+      postal_code: null, posted_on: date ? isoDate(`${date[3]}-${date[2]?.padStart(2, "0")}-${date[1]?.padStart(2, "0")}`) : null,
+    });
+  }
+  return { rows, hasNext: document.querySelector("a.next-queue-page") !== null };
+}
+
+/** Require the same detail ID and a real heading; blocked/error pages never prove a sale. */
+export function parseAnnonceCheck(html: string, url: string): ListingCheck {
+  const { document } = parseHTML(html);
+  const target = new URL(url);
+  const id = ANNONCE_DETAIL.exec(target.pathname)?.[1];
+  let canonicalId: string | undefined;
+  const canonical = document.querySelector('link[rel="canonical"]')?.getAttribute("href");
+  try { if (canonical) { const address = new URL(canonical, url); if (address.hostname === target.hostname) canonicalId = ANNONCE_DETAIL.exec(address.pathname)?.[1]; } } catch { /* Invalid canonical. */ }
+  if (!id || canonicalId !== id || !clean(document.querySelector("h1")?.textContent)) return { published: null, price: null };
+  return { published: true, price: parsePriceCzk(document.querySelector("tr.price-row td")?.textContent ?? document.querySelector("strong.sticker")?.textContent ?? "") };
 }
 
 /** Passenger-car brand rubrics from the Bazoš Auto homepage menu. */
@@ -406,12 +471,18 @@ export async function checkListing(url: string, host: string): Promise<ListingCh
     if (target.hostname !== host) return none(null);
     const kind = sourceKind(url);
     if (!canCrawlSource(kind)) return none(null);
+    if (kind === "annonce" && (target.protocol !== "https:" || !ANNONCE_DETAIL.test(target.pathname))) return none(null);
     const id = /\/(\d+)$/.exec(target.pathname)?.[1];
     const sbazarId = kind === "sbazar" ? /^\/inzerat\/(\d+)-/.exec(target.pathname)?.[1] : null;
     if (kind === "sbazar" && (!sbazarId || target.protocol !== "https:")) return none(null);
     const checkUrl = kind === "sbazar" ? `https://${host}/api/v1/items/${sbazarId}` : kind === "sauto" && id ? `https://${host}/api/v1/items/${id}` : url;
     const response = await fetch(checkUrl, { redirect: "manual", signal: AbortSignal.timeout(10_000), headers: { Accept: kind === "sauto" || kind === "sbazar" ? "application/json" : "text/html", "User-Agent": "Mozilla/5.0 (compatible; kontrolyaut.cz srovnavac)" } });
     const { status } = response;
+    if (kind === "annonce") {
+      if (status === 410) { await response.body?.cancel(); return none(false); }
+      if (status !== 200 || !response.body) { await response.body?.cancel(); return none(null); }
+      return parseAnnonceCheck(await readBounded(response.body), url);
+    }
     if (kind === "sbazar") {
       if (status === 404 || status === 410) { await response.body?.cancel(); return none(false); }
       if (status !== 200 || !response.body) { await response.body?.cancel(); return none(null); }
@@ -474,7 +545,7 @@ export async function runAggregator(db: Db): Promise<{ source: string | null; st
   const exportCode = tipcarsCode(process.env["TIPCARS_EXPORT_CODE"]);
   const ready = (kind: string) => canCrawlSource(kind, exportCode !== "");
   const upsert = await db.from("aggregator_sources").upsert(
-    urls.map((url) => ({ url, name: sourceKind(url) === "bazos" ? "Bazoš" : sourceKind(url) === "sauto" ? "Sauto" : sourceKind(url) === "tipcars" ? "TipCars" : sourceKind(url) === "arval" ? "Arval" : sourceKind(url) === "sbazar" ? "Sbazar" : new URL(url).hostname.replace(/^www\./, ""), kind: sourceKind(url), active: true,
+    urls.map((url) => ({ url, name: sourceKind(url) === "bazos" ? "Bazoš" : sourceKind(url) === "sauto" ? "Sauto" : sourceKind(url) === "tipcars" ? "TipCars" : sourceKind(url) === "arval" ? "Arval" : sourceKind(url) === "sbazar" ? "Sbazar" : sourceKind(url) === "annonce" ? "Annonce" : new URL(url).hostname.replace(/^www\./, ""), kind: sourceKind(url), active: true,
       ...(!ready(sourceKind(url)) ? { last_status: sourceKind(url) === "tipcars" ? TIPCARS_PENDING_STATUS : "Tento web zatím neumíme načítat" } : {}),
     })),
     { onConflict: "url" },
@@ -508,7 +579,7 @@ export async function runAggregator(db: Db): Promise<{ source: string | null; st
       throw error;
     }
   }
-  if (!["bazos", "sauto", "arval", "sbazar"].includes(source.kind)) return finish("Tento web zatím neumíme načítat");
+  if (!["bazos", "sauto", "arval", "sbazar", "annonce"].includes(source.kind)) return finish("Tento web zatím neumíme načítat");
 
   try {
     const host = new URL(source.url).hostname;
@@ -527,6 +598,16 @@ export async function runAggregator(db: Db): Promise<{ source: string | null; st
       for (const row of pages.flatMap((page) => page?.rows ?? [])) rows.set(row.external_id, row);
       if (!rows.size && pages.some((page) => page && page.total > 0)) return finish("Výpis Sauto neobsahuje rozpoznané vozy, ověřte zdroj");
       nextOffset = nextSautoOffset(source.crawl_offset, pages);
+    } else if (source.kind === "annonce") {
+      const start = Math.max(2, source.crawl_offset);
+      const numbers = [1, start, start + 1, start + 2];
+      const pages = await Promise.all(numbers.map(async (number) => {
+        try { return parseAnnonceListings(await fetchSourcePage(annoncePageUrl(number), "www.annonce.cz"), currentYear); }
+        catch { return null; }
+      }));
+      for (const row of pages.flatMap((page) => page?.rows ?? [])) rows.set(row.external_id, row);
+      nextOffset = nextAnnoncePage(start, pages.slice(1));
+      if (!rows.size) return finish("Annonce nevrátila rozpoznané nabídky osobních aut, zkusíme to při dalším běhu");
     } else if (source.kind === "sbazar") {
       const offset = Math.max(8, source.crawl_offset);
       const [fresh, background] = await Promise.all([0, offset].map(async (start) => parseSbazarListings(JSON.parse(await fetchSourcePage(sbazarPageUrl(host, start, start === 0 ? 8 : 16), host, true)), host)));

@@ -29,3 +29,5 @@ Agregátor autobazarů na /srovnavac (skrytý, bez odkazu v nabídce, noindex):
 
 - [x] Sbazar: veřejné JSON rozhraní osobních aut, 8 nejnovějších + 16 postupně procházených detailů na běh, fotografie, parametry a napojení na historii cen i ověřování zmizení. Skutečný zkušební běh načetl 24 vozů bez zápisu; aktivace čeká na sdílený seznam CARS-EU a publikování.
 - [ ] Aktivovat Sbazar přidáním https://www.sbazar.cz/ do seznamu zdrojů v administraci CARS-EU a publikováním; čeká na úpravu sdíleného seznamu v projektu CARS-EU.
+- [x] Annonce: načítání osobních aut, cen, parametrů, fotografií a opakovaných kontrol; jeden nový a tři rotující výpisy na běh. Ověřeno 80 skutečných nabídek bez zápisu, shoda tří detailů a 97 testů; sdílený seznam zatím Annonce neobsahuje.
+- [ ] Aktivovat Annonce přidáním https://www.annonce.cz/auto-moto.html do sdíleného seznamu zdrojů v CARS-EU a publikováním; čeká na úpravu seznamu v projektu CARS-EU.
