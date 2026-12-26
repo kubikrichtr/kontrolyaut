@@ -4,7 +4,7 @@ export const FUELS = ["benzín", "diesel", "hybrid", "elektro", "plyn"] as const
 export const TRANSMISSIONS = ["manuál", "automat"] as const;
 export const PAGE_SIZE = 24;
 
-// Common models per brand, longest names first so "Octavia Combi" style titles still match "Octavia".
+// Common models per brand; the first model named in a title wins, with longer compound names winning ties.
 const MODELS: Record<string, string[]> = {
   "Alfa Romeo": ["Giulietta", "Giulia", "Stelvio", "Tonale", "MiTo", "159", "147", "156"],
   Audi: ["A1", "A3", "A4", "A5", "A6", "A7", "A8", "Q2", "Q3", "Q5", "Q7", "Q8", "TT", "e-tron"],
@@ -61,10 +61,14 @@ function findModel(brand: string | null, title: string): string | null {
     const series = /(?:rada|serie|series)\s*([1-8])\b/.exec(text) ?? /(?:^|[^a-z0-9])([1-8])[0-9]{2}\s?[dei]\b/.exec(text);
     if (series?.[1]) return `Řada ${series[1]}`;
   }
-  for (const model of [...models].sort((a, b) => b.length - a.length)) {
-    if (new RegExp(`(?:^|[^a-z0-9])${escapeRegex(fold(model))}(?:[^a-z0-9]|$)`).test(text)) return model;
+  let best: { model: string; position: number } | null = null;
+  for (const model of models) {
+    const match = new RegExp(`(?:^|[^a-z0-9])${escapeRegex(fold(model))}(?:[^a-z0-9]|$)`).exec(text);
+    if (!match) continue;
+    const position = match.index;
+    if (!best || position < best.position || (position === best.position && model.length > best.model.length)) best = { model, position };
   }
-  return null;
+  return best?.model ?? null;
 }
 
 const BRAND_ALIASES: Record<string, string> = { mercedes: "Mercedes-Benz", vw: "Volkswagen" };

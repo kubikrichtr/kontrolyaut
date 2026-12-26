@@ -330,6 +330,8 @@ describe("agregátor – Arval", () => {
     ["Nissan", "Nissan *Townstar '23 BEV", "Townstar"],
     ["Opel", "Opel * Movano '22", "Movano"],
     ["Renault", "Renault Express", "Express"],
+    ["Renault", "Renault Kangoo Express 1.5 dCi", "Kangoo"],
+    ["Renault", "Renault Clio Express", "Clio"],
     ["Jeep", "Jeep Compass", "Compass"],
     ["Lexus", "Lexus UX-ZA10-2018", "UX"],
     ["DS", "DS DS7", "DS7"],
