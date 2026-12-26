@@ -112,7 +112,6 @@ function AggregatorError({ reset }: ErrorComponentProps) {
 
 const czk = (value: number | null) => (value == null ? "—" : `${value.toLocaleString("cs-CZ")} Kč`);
 const day = (value: string) => new Date(value).toLocaleDateString("cs-CZ", { day: "numeric", month: "numeric", year: "numeric", timeZone: "Europe/Prague" });
-const dateTime = (value: string | null) => (value ? new Date(value).toLocaleString("cs-CZ", { day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Prague" }) : "zatím neproběhlo");
 
 function AggregatorPage() {
   const search = Route.useSearch();
@@ -236,16 +235,6 @@ function AggregatorPage() {
           <a href="/#kontakt" className="btn-primary">Objednat kontrolu vozu</a>
           <a href="/#jak-probiha" className="btn-outline">Jak kontrola probíhá</a>
         </div>
-      </section>
-
-      <section className="mt-8 rounded-2xl bg-muted/50 p-5 text-sm">
-        <h2 className="font-semibold">Sledované zdroje</h2>
-        <ul className="mt-2 space-y-1 text-muted-foreground">
-          {overview.sources.length === 0 && <li>Zatím žádný zdroj; první načtení proběhne do hodiny.</li>}
-          {overview.sources.map((source) => (
-            <li key={source.url}><span className="font-medium text-foreground">{source.name}</span> ({source.url}) — poslední načtení: {dateTime(source.last_run_at)}</li>
-          ))}
-        </ul>
       </section>
       <Dialog open={selectedListing !== null} onOpenChange={(open) => { if (!open) setSelectedListing(null); }}>
         <DialogContent className="max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-3xl overflow-y-auto rounded-2xl">
