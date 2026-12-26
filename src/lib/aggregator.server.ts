@@ -403,20 +403,97 @@ export function parseArvalDetailPrice(html: string): number | null {
   return match?.[1] ? parsePriceCzk(match[1]) : null;
 }
 
-/** Two fresh pages plus a configurable rotating budget; failed pages never advance the cursor. */
+/** Sauto refuses offsets from 10 000; 200-item pages make the fixed request budget cover more cars. */
+export const SAUTO_PAGE_SIZE = 200;
+const SAUTO_FIRST_BACKGROUND_OFFSET = 2 * SAUTO_PAGE_SIZE;
+const SAUTO_MAX_OFFSET = 9_800;
+const SAUTO_CURSOR_STRIDE = 100_000;
+
+export type SautoPriceBand = { from: number | null; to: number | null };
+
+/** Measured against the public offer: every band stays below the 10 000-offset ceiling. */
+export const SAUTO_PRICE_BANDS: SautoPriceBand[] = [
+  { from: null, to: 29_999 },
+  { from: 30_000, to: 59_999 },
+  { from: 60_000, to: 89_999 },
+  { from: 90_000, to: 119_999 },
+  { from: 120_000, to: 149_999 },
+  { from: 150_000, to: 179_999 },
+  { from: 180_000, to: 209_999 },
+  { from: 210_000, to: 239_999 },
+  { from: 240_000, to: 269_999 },
+  { from: 270_000, to: 299_999 },
+  { from: 300_000, to: 349_999 },
+  { from: 350_000, to: 399_999 },
+  { from: 400_000, to: 449_999 },
+  { from: 450_000, to: 499_999 },
+  { from: 500_000, to: 549_999 },
+  { from: 550_000, to: 599_999 },
+  { from: 600_000, to: 699_999 },
+  { from: 700_000, to: 799_999 },
+  { from: 800_000, to: 899_999 },
+  { from: 900_000, to: 999_999 },
+  { from: 1_000_000, to: 1_199_999 },
+  { from: 1_200_000, to: 1_499_999 },
+  { from: 1_500_000, to: 1_999_999 },
+  { from: 2_000_000, to: 2_999_999 },
+  { from: 3_000_000, to: null },
+];
+
+/** The existing integer cursor stores both the price-band index and its local offset. */
+function decodeSautoCursor(cursor: number): { segment: number; offset: number } {
+  const value = Math.max(0, Math.trunc(cursor) || 0);
+  const segment = Math.min(SAUTO_PRICE_BANDS.length - 1, Math.floor(value / SAUTO_CURSOR_STRIDE));
+  const local = value % SAUTO_CURSOR_STRIDE;
+  // Values from the old 40-item crawler, including the stuck 10 000, restart safely in band 0.
+  const offset = local >= SAUTO_FIRST_BACKGROUND_OFFSET && local <= SAUTO_MAX_OFFSET
+    ? Math.floor(local / SAUTO_PAGE_SIZE) * SAUTO_PAGE_SIZE
+    : SAUTO_FIRST_BACKGROUND_OFFSET;
+  return { segment, offset };
+}
+
+export function sautoPagePlan(cursor: number, pageCount = 6): { offsets: number[]; band: SautoPriceBand } {
+  const { segment, offset } = decodeSautoCursor(cursor);
+  const offsets = [0, SAUTO_PAGE_SIZE];
+  const backgroundCount = parseSautoPageCount(String(pageCount)) - 2;
+  for (let index = 0; index < backgroundCount; index += 1) {
+    const candidate = offset + index * SAUTO_PAGE_SIZE;
+    if (candidate > SAUTO_MAX_OFFSET) break;
+    offsets.push(candidate);
+  }
+  return { offsets, band: SAUTO_PRICE_BANDS[segment]! };
+}
+
+/** Two fresh pages plus a configurable rotating budget inside one price band. */
 export function sautoPageOffsets(cursor: number, pageCount = 6): number[] {
-  const start = Math.max(80, Math.floor(cursor / 40) * 40);
-  return [0, 40, ...Array.from({ length: parseSautoPageCount(String(pageCount)) - 2 }, (_, index) => start + index * 40)];
+  return sautoPagePlan(cursor, pageCount).offsets;
+}
+
+export function sautoSearchUrl(host: string, offset: number, band?: SautoPriceBand): string {
+  if (!["sauto.cz", "www.sauto.cz"].includes(host)) throw new Error("Unexpected Sauto host");
+  const pageOffset = Math.trunc(offset);
+  if (!Number.isFinite(pageOffset) || pageOffset < 0 || pageOffset > SAUTO_MAX_OFFSET) throw new Error("Sauto offset outside the public limit");
+  const params = new URLSearchParams({ category_id: "838", limit: String(SAUTO_PAGE_SIZE), offset: String(pageOffset), sort: "-create_date" });
+  if (band?.from !== null && band?.from !== undefined) params.set("price_from", String(band.from));
+  if (band?.to !== null && band?.to !== undefined) params.set("price_to", String(band.to));
+  return `https://${host}/api/v1/items/search?${params.toString()}`;
 }
 
 export function nextSautoOffset(cursor: number, pages: Array<{ total: number } | null>): number {
-  let next = Math.max(80, Math.floor(cursor / 40) * 40);
-  const total = pages.find((page) => page !== null)?.total;
-  for (const page of pages.slice(2)) {
+  const { segment, offset } = decodeSautoCursor(cursor);
+  let next = offset;
+  const background = pages.slice(2);
+  const total = background.find((page) => page !== null)?.total;
+  for (const page of background) {
     if (!page) break;
-    next += 40;
+    next += SAUTO_PAGE_SIZE;
   }
-  return total !== undefined && next >= total ? 80 : next;
+  // A completed or capped band moves to the next one; failed pages keep their position.
+  if ((total !== undefined && next >= Math.min(total, 10_000)) || next > SAUTO_MAX_OFFSET) {
+    const nextSegment = (segment + 1) % SAUTO_PRICE_BANDS.length;
+    return nextSegment * SAUTO_CURSOR_STRIDE + SAUTO_FIRST_BACKGROUND_OFFSET;
+  }
+  return segment * SAUTO_CURSOR_STRIDE + next;
 }
 
 async function fetchSourcePage(url: string, host: string, json = false): Promise<string> {
@@ -588,9 +665,9 @@ export async function runAggregator(db: Db): Promise<{ source: string | null; st
     let nextOffset: number | null = null;
     let crawledTargets: string[] = [];
     if (source.kind === "sauto") {
-      const offsets = sautoPageOffsets(source.crawl_offset, sautoPages);
-      const pages = await Promise.all(offsets.map(async (offset) => {
-        const url = `https://${host}/api/v1/items/search?category_id=838&limit=40&offset=${offset}&sort=-create_date`;
+      const plan = sautoPagePlan(source.crawl_offset, sautoPages);
+      const pages = await Promise.all(plan.offsets.map(async (offset, index) => {
+        const url = sautoSearchUrl(host, offset, index >= 2 ? plan.band : undefined);
         try { return parseSautoListings(JSON.parse(await fetchSourcePage(url, host, true)), currentYear); }
         catch (error) { console.error("aggregator Sauto page failed", offset, error); return null; }
       }));

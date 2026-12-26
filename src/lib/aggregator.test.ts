@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { aggregatorSearchSchema, knownBrand, similarSearch, typeBenchmark, priceDifferencePercent, toTypePrices, nextPriceCheck, daysOnMarket, extractVehicleFacts, formatDays, parsePriceCzk, priceTimeline, removalWindowDays, toAggregatorStats } from "./aggregator";
-import { parseSbazarListings, parseSbazarDetail, sbazarPageUrl, nextSbazarCursor, parseArvalListings, arvalPages, nextArvalPage, parseArvalDetailPrice, parseSautoPageCount, readConfiguredSources, parseCrawlInterval, sourceIsDue, canCrawlSource, RECHECKS_PER_RUN, RECHECK_AFTER_HOURS, isListingPublished, checkListing, parseBazosDetailPrice, nextSautoOffset, parseBazosCategories, parseBazosListings, parseSautoListings, parseSourceList, sautoPageOffsets, sourceKind } from "./aggregator.server";
+import { parseSbazarListings, parseSbazarDetail, sbazarPageUrl, nextSbazarCursor, parseArvalListings, arvalPages, nextArvalPage, parseArvalDetailPrice, parseSautoPageCount, sautoPagePlan, sautoSearchUrl, SAUTO_PAGE_SIZE, readConfiguredSources, parseCrawlInterval, sourceIsDue, canCrawlSource, RECHECKS_PER_RUN, RECHECK_AFTER_HOURS, isListingPublished, checkListing, parseBazosDetailPrice, nextSautoOffset, parseBazosCategories, parseBazosListings, parseSautoListings, parseSourceList, sautoPageOffsets, sourceKind } from "./aggregator.server";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -35,13 +35,30 @@ describe("agregátor – Sauto", () => {
   });
 
   it("obnovuje nové inzeráty a pokračuje staršími bez přeskočení neúspěšné stránky", () => {
-    expect(sautoPageOffsets(0)).toEqual([0, 40, 80, 120, 160, 200]);
-    const page = { total: 1000 };
-    expect(nextSautoOffset(0, [page, page, page, page, page, page])).toBe(240);
-    expect(sautoPageOffsets(240)).toEqual([0, 40, 240, 280, 320, 360]);
-    expect(nextSautoOffset(240, [page, page, page, null, page, page])).toBe(280);
-    expect(nextSautoOffset(240, [page, page, null, null, null, null])).toBe(240);
-    expect(nextSautoOffset(960, [page, page, page, page, page, page])).toBe(80);
+    expect(SAUTO_PAGE_SIZE).toBe(200);
+    expect(sautoPageOffsets(0)).toEqual([0, 200, 400, 600, 800, 1000]);
+    const page = { total: 10_000 };
+    expect(nextSautoOffset(0, [page, page, page, page, page, page])).toBe(1200);
+    expect(sautoPageOffsets(1200)).toEqual([0, 200, 1200, 1400, 1600, 1800]);
+    expect(nextSautoOffset(1200, [page, page, page, null, page, page])).toBe(1400);
+    expect(nextSautoOffset(1200, [page, page, null, null, null, null])).toBe(1200);
+    // The old stuck value and the source's 10 000 ceiling never become a request offset.
+    expect(sautoPageOffsets(10_000)).toEqual([0, 200, 400, 600, 800, 1000]);
+    expect(nextSautoOffset(9_800, [page, page, { total: 10_000 }])).toBe(100_400);
+  });
+
+  it("rozšiřuje Sauto do cenových pásem a nepoužije filtr na čerstvé stránky", () => {
+    const plan = sautoPagePlan(100_400);
+    expect(plan.band).toEqual({ from: 30_000, to: 59_999 });
+    expect(plan.offsets).toEqual([0, 200, 400, 600, 800, 1000]);
+    const filtered = sautoSearchUrl("www.sauto.cz", 400, plan.band);
+    expect(filtered).toContain("limit=200");
+    expect(filtered).toContain("price_from=30000");
+    expect(filtered).toContain("price_to=59999");
+    expect(sautoSearchUrl("www.sauto.cz", 0)).not.toContain("price_from");
+    expect(() => sautoSearchUrl("www.sauto.cz", 10_000)).toThrow();
+    expect(() => sautoSearchUrl("evil.test", 0)).toThrow();
+    expect(nextSautoOffset(100_400, [{ total: 108_763 }, { total: 108_763 }, { total: 600 }, { total: 600 }])).toBe(200_400);
   });
 
   it("ověřuje Sauto přes detail API a neoznačí chybu ani přesměrování jako prodej", async () => {
@@ -169,9 +186,9 @@ describe("agregátor – zdroje a doba v nabídce", () => {
   it("mění počet stránek Sauto včetně pokračování kurzoru a drží bezpečný limit", () => {
     expect(parseSautoPageCount("6")).toBe(6);
     for (const value of [undefined, null, "", "chyba", "2", "9", "3.5"]) expect(parseSautoPageCount(value)).toBe(6);
-    expect(sautoPageOffsets(240, 3)).toEqual([0, 40, 240]);
-    expect(sautoPageOffsets(240, 8)).toEqual([0, 40, 240, 280, 320, 360, 400, 440]);
-    expect(nextSautoOffset(240, Array.from({ length: 8 }, () => ({ total: 1000 })))).toBe(480);
+    expect(sautoPageOffsets(1200, 3)).toEqual([0, 200, 1200]);
+    expect(sautoPageOffsets(1200, 8)).toEqual([0, 200, 1200, 1400, 1600, 1800, 2000, 2200]);
+    expect(nextSautoOffset(1200, Array.from({ length: 8 }, () => ({ total: 10_000 })))).toBe(2400);
   });
   it("ze zadaného seznamu přijme jen HTTPS adresy a pozná podporovaný web", () => {
     expect(parseSourceList("https://auto.bazos.cz\nhttp://nebezpecne.cz, ftp://x.cz; https://user:pw@a.cz/ https://www.tipcars.com/?a=1#b")).toEqual(["https://auto.bazos.cz/", "https://www.tipcars.com/"]);
