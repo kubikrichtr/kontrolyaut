@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import logoAsset from "@/assets/kontroly-logo.svg.asset.json";
 
 const NAV = [
+  { to: "/srovnavac", label: "Srovnávač aut" },
   { to: "/#jak-probiha", label: "Jak kontrola probíhá" },
   { to: "/#faq", label: "Časté dotazy" },
   { to: "/#reference", label: "Realizované kontroly a hodnocení" },
@@ -49,7 +50,7 @@ export function SiteHeader() {
           ))}
         </nav>
         <div className="hidden md:flex items-center gap-4">
-          <a href="tel:+420737008532" className="flex items-center gap-2 whitespace-nowrap text-sm font-medium text-foreground">
+          <a href="tel:+420737008532" className="flex xl:hidden 2xl:flex items-center gap-2 whitespace-nowrap text-sm font-medium text-foreground">
             <Phone className="h-4 w-4 text-primary" /> +420 737 008 532
           </a>
           <a href="/#kontakt" className="btn-primary whitespace-nowrap">Objednat kontrolu</a>

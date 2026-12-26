@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -73,6 +73,7 @@ function HomePage() {
       <Benefits />
       <HowItWorks />
       <ListingAnalyzer />
+      <ComparatorPromo />
       <Realized />
       
       <BookingSection />
@@ -133,6 +134,39 @@ function Hero() {
   );
 }
 
+
+function ComparatorPromo() {
+  const points = [
+    { icon: Search, title: "Všechny bazary najednou", text: "Inzeráty z Bazoše, Sauto, Arvalu a dalších zdrojů v jednom vyhledávání." },
+    { icon: Gauge, title: "Sedí cena?", text: "Vývoj ceny inzerátu a průměrná cena stejného typu za poslední 3 měsíce." },
+    { icon: Car, title: "Jak rychle se prodává", text: "Doba, po kterou je vůz v nabídce — dobrý podklad pro vyjednání slevy." },
+  ];
+  return (
+    <section id="srovnavac" className="container-page py-16 md:py-20">
+      <div className="rounded-3xl border border-primary/20 bg-primary/5 p-6 md:p-10">
+        <div className="max-w-2xl">
+          <span className="inline-flex rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">Novinka · zdarma</span>
+          <h2 className="mt-4 text-3xl md:text-4xl font-bold">Srovnávač inzerátů ojetých vozů</h2>
+          <p className="mt-3 text-muted-foreground">
+            Teprve vybíráte? Projděte nabídku českých autobazarů na jednom místě a zjistěte, jestli je cena férová. Až najdete svůj vůz, rovnou si k němu objednáte kontrolu technikem.
+          </p>
+        </div>
+        <div className="mt-8 grid gap-5 md:grid-cols-3">
+          {points.map((point) => (
+            <div key={point.title} className="rounded-2xl border border-border bg-card p-5">
+              <point.icon className="h-6 w-6 text-primary" aria-hidden />
+              <h3 className="mt-3 font-semibold">{point.title}</h3>
+              <p className="mt-1 text-sm text-muted-foreground">{point.text}</p>
+            </div>
+          ))}
+        </div>
+        <div className="mt-8">
+          <Link to="/srovnavac" className="btn-primary">Otevřít srovnávač</Link>
+        </div>
+      </div>
+    </section>
+  );
+}
 
 function Benefits() {
   const items = [

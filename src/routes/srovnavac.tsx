@@ -42,6 +42,10 @@ function readSearch(search: Record<string, unknown>): SearchState {
 const overviewOptions = queryOptions({ queryKey: ["aggregator", "overview"], queryFn: () => getAggregatorOverview() });
 const resultsOptions = (search: SearchState) => queryOptions({ queryKey: ["aggregator", "results", search], queryFn: () => searchAggregator({ data: search }) });
 
+const PAGE_URL = "https://kontrolyaut.cz/srovnavac";
+const SEO_TITLE = "Srovnávač ojetých aut: ceny a doba prodeje | KontrolyAut";
+const SEO_DESCRIPTION = "Inzeráty ojetých aut z českých autobazarů na jednom místě. Zdarma zjistíte vývoj ceny, průměrnou cenu typu a dobu prodeje; vybraný vůz prověří nezávislý technik.";
+
 export const Route = createFileRoute("/srovnavac")({
   validateSearch: readSearch,
   loaderDeps: ({ search }) => search,
@@ -50,13 +54,45 @@ export const Route = createFileRoute("/srovnavac")({
   },
   head: () => ({
     meta: [
-      { title: "Srovnávač inzerátů ojetých vozů (pilotní verze) | KontrolyAut" },
-      { name: "description", content: "Pilotní vyhledávání inzerátů ojetých vozů z autobazarů na jednom místě s přehledem cen a doby prodeje." },
-      { name: "robots", content: "noindex, nofollow" },
-      { property: "og:title", content: "Srovnávač inzerátů ojetých vozů (pilotní verze)" },
-      { property: "og:description", content: "Inzeráty z autobazarů na jednom místě s přehledem cen a doby prodeje." },
+      { title: SEO_TITLE },
+      { name: "description", content: SEO_DESCRIPTION },
+      { property: "og:title", content: SEO_TITLE },
+      { property: "og:description", content: SEO_DESCRIPTION },
       { property: "og:type", content: "website" },
+      { property: "og:url", content: PAGE_URL },
       { name: "twitter:card", content: "summary" },
+      { name: "twitter:title", content: SEO_TITLE },
+      { name: "twitter:description", content: SEO_DESCRIPTION },
+    ],
+    // Every filter combination points to the one clean address, so search engines index a single page.
+    links: [{ rel: "canonical", href: PAGE_URL }],
+    scripts: [
+      {
+        type: "application/ld+json",
+        children: JSON.stringify({
+          "@context": "https://schema.org",
+          "@type": "WebApplication",
+          name: "Srovnávač inzerátů ojetých vozů",
+          url: PAGE_URL,
+          description: SEO_DESCRIPTION,
+          applicationCategory: "BusinessApplication",
+          operatingSystem: "Web",
+          inLanguage: "cs",
+          offers: { "@type": "Offer", price: "0", priceCurrency: "CZK" },
+          provider: { "@type": "Organization", name: "KontrolyAut", url: "https://kontrolyaut.cz/" },
+        }),
+      },
+      {
+        type: "application/ld+json",
+        children: JSON.stringify({
+          "@context": "https://schema.org",
+          "@type": "BreadcrumbList",
+          itemListElement: [
+            { "@type": "ListItem", position: 1, name: "KontrolyAut", item: "https://kontrolyaut.cz/" },
+            { "@type": "ListItem", position: 2, name: "Srovnávač inzerátů ojetých vozů", item: PAGE_URL },
+          ],
+        }),
+      },
     ],
   }),
   component: AggregatorPage,
@@ -132,9 +168,14 @@ function AggregatorPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      <p className="inline-flex rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">Pilotní verze</p>
+      <p className="inline-flex rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">Zdarma a bez registrace</p>
       <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">Srovnávač inzerátů ojetých vozů</h1>
-      <p className="mt-2 max-w-3xl text-muted-foreground">Inzeráty ze sledovaných autobazarů na jednom místě. U každého sledujeme cenu a dobu, po kterou je v nabídce.</p>
+      <p className="mt-2 max-w-3xl text-muted-foreground">Ojetá auta z českých autobazarů na jednom místě. U každého vozu vidíte vývoj ceny, jak dlouho je v nabídce a za kolik se stejný typ běžně prodává — než zavoláte prodejci, víte, jestli cena sedí.</p>
+      <ul className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm text-foreground/80">
+        <li className="flex items-center gap-2"><TrendingDown className="h-4 w-4 text-primary" aria-hidden />Historie cen každého inzerátu</li>
+        <li className="flex items-center gap-2"><Sparkles className="h-4 w-4 text-primary" aria-hidden />AI kontrola inzerátu zdarma</li>
+        <li className="flex items-center gap-2"><ClipboardCheck className="h-4 w-4 text-primary" aria-hidden />Kontrola technikem před koupí</li>
+      </ul>
 
       <section aria-label="Přehled trhu" className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label={`Aktuálně v nabídce — ${scope}`} value={results.stats.activeCount.toLocaleString("cs-CZ")} />
@@ -186,12 +227,23 @@ function AggregatorPage() {
         </nav>
       )}
 
-      <section className="mt-12 rounded-2xl bg-muted/50 p-5 text-sm">
+      <section aria-labelledby="agg-check-heading" className="mt-12 grid gap-5 rounded-2xl border border-primary/20 bg-primary/5 p-6 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+        <div className="min-w-0">
+          <h2 id="agg-check-heading" className="text-xl font-bold">Vybrali jste si vůz? Nechte ho před koupí prověřit</h2>
+          <p className="mt-2 text-sm text-muted-foreground">Inzerát neukáže stočený tachometr, skrytou havárii ani drahou závadu. Nezávislý technik vůz prohlédne přímo u prodejce a do 24 hodin pošle report s fotografiemi a doporučením. Kontrola od 3 790 Kč + doprava — u vybraného vozu stačí kliknout na „Objednat kontrolu technikem“.</p>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <a href="/#kontakt" className="btn-primary">Objednat kontrolu vozu</a>
+          <a href="/#jak-probiha" className="btn-outline">Jak kontrola probíhá</a>
+        </div>
+      </section>
+
+      <section className="mt-8 rounded-2xl bg-muted/50 p-5 text-sm">
         <h2 className="font-semibold">Sledované zdroje</h2>
         <ul className="mt-2 space-y-1 text-muted-foreground">
           {overview.sources.length === 0 && <li>Zatím žádný zdroj; první načtení proběhne do hodiny.</li>}
           {overview.sources.map((source) => (
-            <li key={source.url}><span className="font-medium text-foreground">{source.name}</span> ({source.url}) — poslední načtení: {dateTime(source.last_run_at)}{source.last_status ? `, ${source.last_status}` : ""}</li>
+            <li key={source.url}><span className="font-medium text-foreground">{source.name}</span> ({source.url}) — poslední načtení: {dateTime(source.last_run_at)}</li>
           ))}
         </ul>
       </section>

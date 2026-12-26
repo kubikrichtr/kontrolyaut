@@ -21,9 +21,10 @@ async def main():
             await expect(page.get_by_role("heading", name="Srovnávač inzerátů ojetých vozů")).to_be_visible()
             await expect(page.get_by_test_id("agg-total")).to_contain_text("inzerátů v nabídce")
             await expect(page.get_by_role("listitem").filter(has_text="Otevřít inzerát")).to_have_count(24)
-            assert await page.locator('meta[name="robots"]').get_attribute("content") == "noindex, nofollow"
-            await expect(page.get_by_role("link", name="Srovnávač")).to_have_count(0)
-            print("check 1 ok: page lists 24 listings, noindex, no nav link")
+            await expect(page.locator('meta[name="robots"]')).to_have_count(0)
+            assert await page.locator('link[rel="canonical"]').get_attribute("href") == "https://kontrolyaut.cz/srovnavac"
+            await expect(page.get_by_role("banner").get_by_role("link", name="Srovnávač aut", exact=True).filter(visible=True)).to_have_count(1)
+            print("check 1 ok: page lists 24 listings, indexable with canonical, nav link present")
             await page.screenshot(path=SCREENSHOTS / "top.png")
 
             await page.wait_for_function("() => { const el = document.querySelector('button[role=combobox]'); return el && Object.keys(el).some(k => k.startsWith('__reactProps')); }")

@@ -10,6 +10,7 @@ Kontakt: +420 737 008 532, lukas@kontrolyaut.cz. Působnost: Praha, Středočesk
 
 - [Kontrola ojetého auta před koupí](https://kontrolyaut.cz/): Objednávka kontroly, ceník a popis služby.
 - [Prověření vozidla před koupí Praha](https://kontrolyaut.cz/provereni-vozidla): Co kontrola zahrnuje — historie vozu, stav tachometru, technický stav, testovací jízda a fotografický protokol.
+- [Srovnávač inzerátů ojetých vozů](https://kontrolyaut.cz/srovnavac): Bezplatné vyhledávání inzerátů ojetých aut z českých autobazarů (Bazoš, Sauto, Arval a další) na jednom místě. Ukazuje historii ceny každého inzerátu, průměrnou a obvyklou cenu stejného typu vozu za poslední 3 měsíce a dobu, za kterou se vůz obvykle prodá. U každého vozu lze spustit AI kontrolu inzerátu nebo objednat kontrolu technikem.
 
 ## O nás
 

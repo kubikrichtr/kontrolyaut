@@ -1,6 +1,8 @@
 # Roadmap
 
-Agregátor autobazarů na /srovnavac (skrytý, bez odkazu v nabídce, noindex):
+Agregátor autobazarů na /srovnavac (od 26. 12. 2026 veřejný: v menu, patičce, na hlavní stránce, v mapě webu a indexovaný):
+
+- [x] Plný provoz: odstraněno označení pilotní verze a zákaz indexace, doplněn titulek, popis, kanonická adresa a strukturovaná data; odkazy v menu, patičce, na hlavní stránce, v sitemap.xml a llms.txt; výzva ke kontrole technikem přímo na srovnávači.
 
 - [x] Rozhodnuto: správa zdrojů v admin menu CARS-EU; první zdroj https://auto.bazos.cz/.
 - [x] Úložiště: zdroje, inzeráty, historie cen, datum prvního a posledního výskytu, stav stažení.

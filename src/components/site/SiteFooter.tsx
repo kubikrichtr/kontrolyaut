@@ -28,6 +28,7 @@ export function SiteFooter() {
           <h4 className="mb-4 font-bold text-foreground">Služby</h4>
           <ul className="space-y-2">
             <li><a href="/#kontakt" className="text-sm text-muted-foreground transition-colors hover:text-primary">Kontrola vozu před koupí</a></li>
+            <li><a href="/srovnavac" className="text-sm text-muted-foreground transition-colors hover:text-primary">Srovnávač ojetých aut</a></li>
             <li><Link to="/provereni-vozidla" className="text-sm text-muted-foreground transition-colors hover:text-primary">Prověření vozidla</Link></li>
             <li><a href="/#faq" className="text-sm text-muted-foreground transition-colors hover:text-primary">Časté dotazy</a></li>
           </ul>
