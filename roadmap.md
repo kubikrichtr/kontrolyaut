@@ -34,3 +34,5 @@ Agregátor autobazarů na /srovnavac (od 26. 12. 2026 veřejný: v menu, patičc
 - [ ] Aktivovat Sbazar přidáním https://www.sbazar.cz/ do seznamu zdrojů v administraci CARS-EU a publikováním; čeká na úpravu sdíleného seznamu v projektu CARS-EU.
 - [x] Annonce: načítání osobních aut, cen, parametrů, fotografií a opakovaných kontrol; jeden nový a tři rotující výpisy na běh. Ověřeno 80 skutečných nabídek bez zápisu, shoda tří detailů a 97 testů; sdílený seznam zatím Annonce neobsahuje.
 - [ ] Aktivovat Annonce přidáním https://www.annonce.cz/auto-moto.html do sdíleného seznamu zdrojů v CARS-EU a publikováním; čeká na úpravu seznamu v projektu CARS-EU.
+
+- [x] Chytré dělení Sauta: hlavní značky × široká cenová pásma, automatické zúžení hustých pásem, doplňkový průchod všemi značkami a využití zbytku dávky po konci pásma; testy a skutečné čtení 8 stránek (1 580 různých inzerátů, pokračování Škoda do 299 999 Kč na posunu 1 400). Ostré načítání novým postupem začne po publikování; četnost spouštění a 30 opakovaných kontrol zůstávají beze změny.
