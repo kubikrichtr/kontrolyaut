@@ -277,11 +277,20 @@ export function nextSbazarCursor(cursor: number, count: number, total: number): 
   return count === 0 || next >= total ? 8 : next;
 }
 
+export const SBAZAR_PHOTO_VARIANT = "?fl=exf|crr,1.33333,2|res,640,480,1|wrm,/watermark/sbazar.png,10,10|webp,75";
 const SBAZAR_CAR_CATEGORIES = new Set([170, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 171, 172, 173, 192, 193, 194, 195, 196, 197, 198, 199, 208, 209, 211, 212, 213, 214, 215, 216, 217, 218, 227, 263, 293, 747, 808, 809, 810, 811, 812, 848, 849, 850]);
 const SBAZAR_PARTS = /(?:na|náhradní) díly|rozprod[aá]|rozeb[ií]r|(?:přední|zadní) (?:sklo|nárazník|světlo)|autorádio|motor samotný|poptáv|koupím/i;
+// Accessories and collectibles that sellers file under a car brand. Cars are advertised with the same words
+// ("zimní kola, střešní nosič"), so the words only count for ads priced below a car (see sbazarCarEvidence).
+const SBAZAR_ACCESSORIES = /\b(?:motorov\S* olej\S*|olej\S* (?:castrol|shell|mobil|motul|total|elf)|reproduktor\S*|subwoofer\S*|zesilovač\S*|medail\S*|plaket\S*|odznak\S*|prospekt\S*|katalog\S*|příručk\S*|autosedačk\S*|autopotah\S*|autokober\S*|autobaterie|autonabíječk\S*|gumové koberce|sněhové řetězy)(?![\p{L}\d])|(?:^|[^\p{L}\d])(?:střešní (?:koš|nosič\S*|box|příčníky)|nosič (?:kol|lyží)|(?:alu |ocelov\S* |zimní |letní )?(?:kola|disky|ráfky|pneu\S*|pneumatiky) (?:na|pro)|potahy (?:na|do|pro)|koberce (?:na|do|pro)|tažné zařízení (?:na|pro)|model\S* (?:auta|autíčk\S*)|1\s*:\s*(?:18|24|43|64|87))(?![\p{L}\d])/iu;
+/** Private sellers also list cheap goods here; an ad without a car's price or its year and mileage is not a car offer. */
+export function sbazarCarEvidence(title: string, price: number | null, year: number | null, mileageKm: number | null): boolean {
+  if ((price === null || price < 30_000) && SBAZAR_ACCESSORIES.test(title)) return false;
+  return (price !== null && price >= 10_000) || (year !== null && mileageKm !== null);
+}
 
 function sbazarCar(item: Record<string, unknown>): boolean {
-  return SBAZAR_CAR_CATEGORIES.has(Number(object(item["category"])["id"])) && !SBAZAR_PARTS.test(text(item["name"])) && item["sold"] !== true && (item["status"] === undefined || item["status"] === "active");
+  return SBAZAR_CAR_CATEGORIES.has(Number(object(item["category"])["id"])) && !SBAZAR_PARTS.test(text(item["name"])) && !(SBAZAR_ACCESSORIES.test(text(item["name"])) && !((integer(item["price"], 30_000, 50_000_000) ?? 0) > 0 && item["price_by_agreement"] !== true)) && item["sold"] !== true && (item["status"] === undefined || item["status"] === "active");
 }
 
 export function parseSbazarListings(payload: unknown, host: string): { candidates: Array<{ id: string; url: string }>; count: number; total: number } {
@@ -330,14 +339,17 @@ export function parseSbazarDetail(payload: unknown, url: string, currentYear: nu
   try {
     const photo = new URL(image.startsWith("//") ? `https:${image}` : image);
     if (photo.protocol === "https:" && /(?:^|\.)sdn\.cz$/.test(photo.hostname) && !photo.username && !photo.password && !photo.port) {
-      photo.search = "?fl=exf|res,640,480,3|jpg,80,,1";
+      // The image server accepts only the exact variants Sbazar itself uses; this is its own 4:3 detail photo.
+      photo.search = SBAZAR_PHOTO_VARIANT;
       imageUrl = photo.href;
     }
   } catch { /* Missing photo. */ }
+  const price = item["price_by_agreement"] === true ? null : integer(item["price"], 5_000, 50_000_000);
+  if (!sbazarCarEvidence(title, price, year, facts.mileage_km)) return null;
   const locality = object(item["locality"]);
   const snippet = [year ? `Rok ${year}` : "", facts.mileage_km !== null ? `${facts.mileage_km} km` : "", facts.fuel, transmission, facts.power_kw ? `${facts.power_kw} kW` : ""].filter(Boolean).join(", ");
   return { external_id: id, url, title, snippet, brand, ...facts, model: text(object(item["model_cb"])["name"]).slice(0, 40) || facts.model, year, transmission,
-    price_czk: item["price_by_agreement"] === true ? null : integer(item["price"], 5_000, 50_000_000), image_url: imageUrl,
+    price_czk: price, image_url: imageUrl,
     locality: (text(locality["municipality"]) || text(locality["district"])).slice(0, 80) || null, postal_code: text(locality["zip"]).slice(0, 10) || null, posted_on: isoDate(item["create_date"]) };
 }
 

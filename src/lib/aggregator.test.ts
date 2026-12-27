@@ -411,11 +411,27 @@ describe("agregátor – Sbazar", () => {
   });
   it("přečte cenu, rok, nájezd a fotografii bez kontaktů, VIN a záměny klimatizace za převodovku", () => {
     const row = parseSbazarDetail(({ result: item }), url, 2026);
-    expect(row).toMatchObject({ price_czk: 840000, year: 2025, mileage_km: 29513, fuel: "benzín", transmission: "manuál", power_kw: 195, brand: "Škoda", model: "Octavia", posted_on: "2026-11-09", image_url: "https://d46-a.sdn.cz/car.jpeg?fl=exf|res,640,480,3|jpg,80,,1" });
+    expect(row).toMatchObject({ price_czk: 840000, year: 2025, mileage_km: 29513, fuel: "benzín", transmission: "manuál", power_kw: 195, brand: "Škoda", model: "Octavia", posted_on: "2026-11-09", image_url: "https://d46-a.sdn.cz/car.jpeg?fl=exf|crr,1.33333,2|res,640,480,1|wrm,/watermark/sbazar.png,10,10|webp,75" });
     expect(JSON.stringify(row)).not.toMatch(/Novák|800121111|TMBAV8|Soukromá/);
-    const missing = parseSbazarDetail(({ result: { ...item, description: "", price_by_agreement: true, images: [{ url: "https://evil.test/x" }] } }), url, 2026);
-    expect(missing).toMatchObject({ price_czk: null, image_url: null, year: null, mileage_km: null });
+    const missing = parseSbazarDetail(({ result: { ...item, description: "", images: [{ url: "https://evil.test/x" }] } }), url, 2026);
+    expect(missing).toMatchObject({ price_czk: 840000, image_url: null, year: null, mileage_km: null });
+    expect(parseSbazarDetail(({ result: { ...item, price_by_agreement: true } }), url, 2026)).toMatchObject({ price_czk: null, year: 2025, mileage_km: 29513 });
     expect(() => parseSbazarDetail(({ result: { ...item, id: 42 } }), url, 2026)).toThrow();
+  });
+  it("nepustí mezi vozy příslušenství, sběratelské předměty ani inzeráty bez ceny a údajů o voze", () => {
+    const detail = (extra: Record<string, unknown>) => parseSbazarDetail({ result: { ...item, description: "", ...extra } }, url, 2026);
+    expect(detail({ name: "motorový olej Castrol EDGE 5w-40 Turbo Diesel", price: 0, price_by_agreement: true })).toBeNull();
+    expect(detail({ name: "Nové reproduktory do auta", price: 0, price_by_agreement: true })).toBeNull();
+    expect(detail({ name: "pamětní medaile plaketa Škoda Forman Favorit", price: 5999 })).toBeNull();
+    expect(detail({ name: "Prodám střešní koš na Jeep grand Cherokee", price: 6000, description: "Rok 2006, 150000 km" })).toBeNull();
+    expect(detail({ name: "Zimní kola na Škoda Octavia", price: 12000 })).toBeNull();
+    expect(detail({ name: "Škoda Felicia", price: 7000 })).toBeNull();
+    expect(detail({ name: "Škoda Felicia", price: 7000, description: "Rok výroby: 1998\nStav tachometru: 180000 km" })).toMatchObject({ price_czk: 7000, year: 1998, mileage_km: 180000 });
+    expect(detail({ name: "Ford Mondeo 2.2 diesel kombi, 114 kW, 2005, tažné", price_by_agreement: true, description: "Rok 2005, najeto 390000 km" })).toMatchObject({ price_czk: null });
+    expect(detail({ name: "Škoda Octavia 3, 1.0 TSI Style,2018 ČR,serv.kniha", price: 249900 })).not.toBeNull();
+    expect(detail({ name: "Škoda Octavia combi, zimní kola, střešní nosič", price: 150000 })).not.toBeNull();
+    const list = { pagination: { total: 2 }, results: [item, { ...item, name: "Prodám střešní koš na Jeep grand Cherokee", price: 6000 }] };
+    expect(parseSbazarListings(list, "www.sbazar.cz").candidates).toHaveLength(1);
   });
   it("nezamění kapacitu baterie v kWh za výkon motoru v kW", () => {
     const electric = { ...item, name: "Hyundai Kona 64 kWh", category: { id: 208, name: "Hyundai" }, description: "Elektromobil, rok 2022, 63000 km" };
