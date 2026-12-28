@@ -71,6 +71,13 @@
       "when": 1798453456250,
       "tag": "0009_aggregator_runs_log",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798454745050,
+      "tag": "0010_aggregator_runs_private_read",
+      "breakpoints": true
     }
   ]
 }

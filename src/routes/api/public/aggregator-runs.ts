@@ -11,8 +11,10 @@ export const Route = createFileRoute("/api/public/aggregator-runs")({
       GET: async ({ request }) => {
         const filter = aggregatorRunsQuery.parse(Object.fromEntries(new URL(request.url).searchParams));
         const { publicDb } = await import("@/lib/aggregator.server");
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const db = publicDb();
-        let runs = db.from("aggregator_runs").select(RUN_COLUMNS).order("started_at", { ascending: false }).order("id").limit(filter.limit);
+        // The history table has no public read rule; this handler is its only reader and returns fixed columns only.
+        let runs = supabaseAdmin.from("aggregator_runs").select(RUN_COLUMNS).order("started_at", { ascending: false }).order("id").limit(filter.limit);
         if (filter.source) runs = runs.eq("source_kind", filter.source);
         if (filter.outcome) runs = runs.eq("outcome", filter.outcome);
         const [history, sources] = await Promise.all([
