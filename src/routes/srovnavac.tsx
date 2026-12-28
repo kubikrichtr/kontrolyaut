@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { createFileRoute, useHydrated, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { queryOptions, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { BarChart3, CalendarDays, Car, ClipboardCheck, CopyPlus, ExternalLink, Fuel, Gauge, MapPin, Search, Settings2, Sparkles, TrendingDown } from "lucide-react";
+import { BarChart3, CalendarDays, Car, ClipboardCheck, CopyPlus, ExternalLink, Fuel, Gauge, MapPin, Search, Settings2, Sparkles, TrendingDown, X } from "lucide-react";
 import { ListingAnalyzer } from "@/components/site/ListingAnalyzer";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -14,12 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { FUELS, PAGE_SIZE, TRANSMISSIONS, daysOnMarket, formatDays, priceDifferencePercent, priceTimeline, removalWindowDays, similarSearch, typeBenchmark, TYPE_MIN_SAMPLE, type AggregatorListing, type TypePrices } from "@/lib/aggregator";
 import { getAggregatorOverview, getAggregatorTypePrices, searchAggregator } from "@/lib/aggregator.functions";
 
-type SearchState = {
-  q?: string; brand?: string; model?: string; fuel?: string; transmission?: string;
-  yearFrom?: number; yearTo?: number; priceFrom?: number; priceTo?: number;
-  kmFrom?: number; kmTo?: number; powerFrom?: number; powerTo?: number;
-  status?: string; sort?: string; page?: number;
-};
+import { activeFilters, ADVANCED_FILTERS, clearFilters, removeFilter, type SearchState } from "@/lib/aggregator-filters";
 
 const TEXT_KEYS = ["q", "brand", "model", "fuel", "transmission", "status", "sort"] as const;
 const NUMBER_KEYS = ["yearFrom", "yearTo", "priceFrom", "priceTo", "kmFrom", "kmTo", "powerFrom", "powerTo", "page"] as const;
@@ -148,12 +143,6 @@ function AggregatorPage() {
   const [selectedListing, setSelectedListing] = useState<AggregatorListing | null>(null);
   const [bookingListing, setBookingListing] = useState<AggregatorListing | null>(null);
   const [typeListing, setTypeListing] = useState<AggregatorListing | null>(null);
-  const [draft, setDraft] = useState(() => ({
-    q: search.q ?? "", yearFrom: String(search.yearFrom ?? ""), yearTo: String(search.yearTo ?? ""),
-    priceFrom: String(search.priceFrom ?? ""), priceTo: String(search.priceTo ?? ""),
-    kmFrom: String(search.kmFrom ?? ""), kmTo: String(search.kmTo ?? ""),
-    powerFrom: String(search.powerFrom ?? ""), powerTo: String(search.powerTo ?? ""),
-  }));
 
   const update = (patch: SearchState, drop: Array<keyof SearchState> = []) => {
     void navigate({ to: ".", search: (prev) => {
@@ -169,23 +158,10 @@ function AggregatorPage() {
     const similar = similarSearch(listing);
     if (!similar) return;
     setTypeListing(null);
-    setDraft({ q: "", yearFrom: String(similar.yearFrom ?? ""), yearTo: String(similar.yearTo ?? ""), priceFrom: "", priceTo: "", kmFrom: "", kmTo: "", powerFrom: "", powerTo: "" });
     void navigate({ to: ".", search: () => similar }).then(() => document.getElementById("agg-results")?.scrollIntoView({ block: "start" }));
-  };
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    const patch: SearchState = {};
-    const drop: Array<keyof SearchState> = [];
-    if (draft.q.trim()) patch.q = draft.q.trim(); else drop.push("q");
-    for (const key of ["yearFrom", "yearTo", "priceFrom", "priceTo", "kmFrom", "kmTo", "powerFrom", "powerTo"] as const) {
-      const value = Number(draft[key]);
-      if (draft[key].trim() && Number.isFinite(value) && value >= 0) patch[key] = Math.trunc(value); else drop.push(key);
-    }
-    update(patch, drop);
   };
 
   const brands = [...new Set(overview.facets.map((facet) => facet.brand))].sort((a, b) => a.localeCompare(b, "cs"));
-  const models = overview.facets.filter((facet) => facet.brand === search.brand && facet.model).map((facet) => facet.model as string);
   const page = search.page ?? 1;
   const pages = Math.max(1, Math.ceil(results.total / PAGE_SIZE));
   const scope = [search.brand, search.model].filter(Boolean).join(" ") || "všechny vozy";
@@ -211,25 +187,7 @@ function AggregatorPage() {
       </section>
       <p className="mt-3 text-xs text-muted-foreground">Po výběru značky a modelu se průměr i medián přepočítají jen za vybraný typ vozu. Doba prodeje se počítá ze skutečných dat: od data zveřejnění, které uvádí inzerát, do jeho zmizení ze zdrojového webu. Zmizení zjišťujeme opakovanou kontrolou, proto u každého vozu uvádíme, mezi kterými dvěma kontrolami k němu došlo. Zaplacenou cenu inzerát neuvádí.</p>
 
-      <form onSubmit={submit} className="mt-8 rounded-2xl border bg-card p-5 shadow-sm">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="Hledat v názvu" id="agg-q"><Input id="agg-q" value={draft.q} onChange={(event) => setDraft({ ...draft, q: event.target.value })} placeholder="např. Octavia Combi" maxLength={80} /></Field>
-          <Pick label="Značka" value={search.brand} onChange={(value) => select("brand", value)} options={brands} all="Všechny značky" />
-          <Pick label="Model" value={search.model} onChange={(value) => select("model", value)} options={models} all={search.brand ? "Všechny modely" : "Nejdřív vyberte značku"} disabled={!models.length} />
-          <Pick label="Palivo" value={search.fuel} onChange={(value) => select("fuel", value)} options={[...FUELS]} all="Jakékoli palivo" />
-          <Pick label="Převodovka" value={search.transmission} onChange={(value) => select("transmission", value)} options={[...TRANSMISSIONS]} all="Jakákoli" />
-          <Field label="Rok od" id="agg-year-from"><Input id="agg-year-from" inputMode="numeric" placeholder="např. 2018" value={draft.yearFrom} onChange={(event) => setDraft({ ...draft, yearFrom: event.target.value })} /></Field>
-          <Field label="Rok do" id="agg-year-to"><Input id="agg-year-to" inputMode="numeric" placeholder="např. 2022" value={draft.yearTo} onChange={(event) => setDraft({ ...draft, yearTo: event.target.value })} /></Field>
-          <Field label="Nájezd od (km)" id="agg-km-from"><Input id="agg-km-from" inputMode="numeric" placeholder="např. 50000" value={draft.kmFrom} onChange={(event) => setDraft({ ...draft, kmFrom: event.target.value })} /></Field>
-          <Field label="Nájezd do (km)" id="agg-km"><Input id="agg-km" inputMode="numeric" placeholder="např. 150000" value={draft.kmTo} onChange={(event) => setDraft({ ...draft, kmTo: event.target.value })} /></Field>
-          <Field label="Výkon motoru od (kW)" id="agg-power-from"><Input id="agg-power-from" inputMode="numeric" placeholder="např. 80" value={draft.powerFrom} onChange={(event) => setDraft({ ...draft, powerFrom: event.target.value })} /></Field>
-          <Field label="Výkon motoru do (kW)" id="agg-power-to"><Input id="agg-power-to" inputMode="numeric" placeholder="např. 150" value={draft.powerTo} onChange={(event) => setDraft({ ...draft, powerTo: event.target.value })} /></Field>
-          <Field label="Cena od (Kč)" id="agg-price-from"><Input id="agg-price-from" inputMode="numeric" value={draft.priceFrom} onChange={(event) => setDraft({ ...draft, priceFrom: event.target.value })} /></Field>
-          <Field label="Cena do (Kč)" id="agg-price-to"><Input id="agg-price-to" inputMode="numeric" value={draft.priceTo} onChange={(event) => setDraft({ ...draft, priceTo: event.target.value })} /></Field>
-          <Pick label="Stav inzerátu" value={removed ? "removed" : "active"} onChange={(value) => select("status", value)} options={["active", "removed"]} labels={{ active: "V nabídce", removed: "Stažené (pravděpodobně prodané)" }} />
-        </div>
-        <button type="submit" className="btn-primary mt-5 inline-flex items-center gap-2"><Search className="h-4 w-4" aria-hidden />Hledat</button>
-      </form>
+      <AggregatorFilters key={JSON.stringify(search)} search={search} brands={brands} facets={overview.facets} onApply={(next) => { void navigate({ to: ".", search: () => next }); }} />
 
       <section aria-label="Výsledky a řazení" className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-4 sm:flex sm:items-end sm:justify-between">
         <h2 id="agg-results" className="scroll-mt-24 text-xl font-bold" data-testid="agg-total">{results.total.toLocaleString("cs-CZ")} {removed ? "stažených inzerátů" : "inzerátů v nabídce"}</h2>
@@ -302,6 +260,87 @@ function AggregatorPage() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function AggregatorFilters({ search, brands, facets, onApply }: { search: SearchState; brands: string[]; facets: Array<{ brand: string; model: string | null }>; onApply: (next: SearchState) => void }) {
+  const hydrated = useHydrated();
+  const [draft, setDraft] = useState(() => ({
+    q: search.q ?? "", yearFrom: String(search.yearFrom ?? ""), yearTo: String(search.yearTo ?? ""),
+    priceFrom: String(search.priceFrom ?? ""), priceTo: String(search.priceTo ?? ""),
+    kmFrom: String(search.kmFrom ?? ""), kmTo: String(search.kmTo ?? ""),
+    powerFrom: String(search.powerFrom ?? ""), powerTo: String(search.powerTo ?? ""),
+  }));
+
+  const [picks, setPicks] = useState<SearchState>(() => ({
+    ...(search.brand ? { brand: search.brand } : {}), ...(search.model ? { model: search.model } : {}),
+    ...(search.fuel ? { fuel: search.fuel } : {}), ...(search.transmission ? { transmission: search.transmission } : {}),
+    ...(search.status === "removed" ? { status: "removed" } : {}),
+  }));
+  const filters = activeFilters(search);
+  const advancedCount = filters.filter(({ key }) => ADVANCED_FILTERS.includes(key)).length;
+  const [expanded, setExpanded] = useState(advancedCount > 0);
+  const models = facets.filter((facet) => facet.brand === picks.brand && facet.model).map((facet) => facet.model as string);
+  const removed = picks.status === "removed";
+  const select = (key: "brand" | "model" | "fuel" | "transmission" | "status", value: string) => {
+    setPicks((prev) => {
+      const next = { ...prev };
+      if (value === ALL || (key === "status" && value === "active")) delete next[key]; else next[key] = value;
+      if (key === "brand") delete next.model;
+      return next;
+    });
+  };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const patch: SearchState = { ...picks };
+    const drop: Array<keyof SearchState> = [];
+    if (draft.q.trim()) patch.q = draft.q.trim(); else drop.push("q");
+    for (const key of ["yearFrom", "yearTo", "priceFrom", "priceTo", "kmFrom", "kmTo", "powerFrom", "powerTo"] as const) {
+      const value = Number(draft[key]);
+      if (draft[key].trim() && Number.isFinite(value) && value >= 0) patch[key] = Math.trunc(value); else drop.push(key);
+    }
+    for (const key of drop) delete patch[key];
+    if (search.sort) patch.sort = search.sort;
+    onApply(patch);
+  };
+
+  return (
+    <form aria-label="Filtry vozů" onSubmit={submit} className="mt-8 rounded-2xl border bg-card p-5 shadow-sm">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <Field label="Hledat v názvu" id="agg-q"><Input id="agg-q" value={draft.q} onChange={(event) => setDraft({ ...draft, q: event.target.value })} placeholder="např. Octavia Combi" maxLength={80} /></Field>
+          <Pick label="Značka" value={picks.brand} onChange={(value) => select("brand", value)} options={brands} all="Všechny značky" />
+          <Pick label="Model" value={picks.model} onChange={(value) => select("model", value)} options={models} all={picks.brand ? "Všechny modely" : "Nejdřív vyberte značku"} disabled={!models.length} />
+          <Field label="Cena do (Kč)" id="agg-price-to"><Input id="agg-price-to" inputMode="numeric" value={draft.priceTo} onChange={(event) => setDraft({ ...draft, priceTo: event.target.value })} /></Field>
+          <Field label="Rok od" id="agg-year-from"><Input id="agg-year-from" inputMode="numeric" placeholder="např. 2018" value={draft.yearFrom} onChange={(event) => setDraft({ ...draft, yearFrom: event.target.value })} /></Field>
+        </div>
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <Button type="button" variant="outline" aria-expanded={expanded} aria-controls="agg-advanced-filters" disabled={!hydrated} onClick={() => setExpanded(!expanded)}><Settings2 className="mr-2 h-4 w-4" aria-hidden />Další filtry{advancedCount > 0 ? ` (${advancedCount})` : ""}</Button>
+          <Button type="submit" disabled={!hydrated}><Search className="mr-2 h-4 w-4" aria-hidden />Hledat</Button>
+          <Button type="button" variant="ghost" disabled={!hydrated} onClick={() => { setDraft({ q: "", yearFrom: "", yearTo: "", priceFrom: "", priceTo: "", kmFrom: "", kmTo: "", powerFrom: "", powerTo: "" }); setPicks({}); setExpanded(false); onApply(clearFilters(search)); }}>Vymazat vše</Button>
+        </div>
+        <p className="mt-3 text-xs text-muted-foreground">Vyberte podmínky a potvrďte je tlačítkem Hledat.</p>
+        <div id="agg-advanced-filters" hidden={!expanded} className="mt-5 border-t pt-5">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Pick label="Palivo" value={picks.fuel} onChange={(value) => select("fuel", value)} options={[...FUELS]} all="Jakékoli palivo" />
+          <Pick label="Převodovka" value={picks.transmission} onChange={(value) => select("transmission", value)} options={[...TRANSMISSIONS]} all="Jakákoli" />
+          <Field label="Rok do" id="agg-year-to"><Input id="agg-year-to" inputMode="numeric" placeholder="např. 2022" value={draft.yearTo} onChange={(event) => setDraft({ ...draft, yearTo: event.target.value })} /></Field>
+          <Field label="Nájezd od (km)" id="agg-km-from"><Input id="agg-km-from" inputMode="numeric" placeholder="např. 50000" value={draft.kmFrom} onChange={(event) => setDraft({ ...draft, kmFrom: event.target.value })} /></Field>
+          <Field label="Nájezd do (km)" id="agg-km"><Input id="agg-km" inputMode="numeric" placeholder="např. 150000" value={draft.kmTo} onChange={(event) => setDraft({ ...draft, kmTo: event.target.value })} /></Field>
+          <Field label="Výkon motoru od (kW)" id="agg-power-from"><Input id="agg-power-from" inputMode="numeric" placeholder="např. 80" value={draft.powerFrom} onChange={(event) => setDraft({ ...draft, powerFrom: event.target.value })} /></Field>
+          <Field label="Výkon motoru do (kW)" id="agg-power-to"><Input id="agg-power-to" inputMode="numeric" placeholder="např. 150" value={draft.powerTo} onChange={(event) => setDraft({ ...draft, powerTo: event.target.value })} /></Field>
+          <Field label="Cena od (Kč)" id="agg-price-from"><Input id="agg-price-from" inputMode="numeric" value={draft.priceFrom} onChange={(event) => setDraft({ ...draft, priceFrom: event.target.value })} /></Field>
+          <Pick label="Stav inzerátu" value={removed ? "removed" : "active"} onChange={(value) => select("status", value)} options={["active", "removed"]} labels={{ active: "V nabídce", removed: "Stažené (pravděpodobně prodané)" }} />
+          </div>
+        </div>
+      {filters.length > 0 && (
+        <div aria-label="Aktivní filtry" className="mt-5 border-t pt-4">
+          <p className="mb-2 text-xs font-medium text-muted-foreground">Aktivní filtry</p>
+          <div className="flex flex-wrap gap-2">
+            {filters.map(({ key, label }) => <Button key={key} type="button" variant="secondary" size="sm" className="h-auto max-w-full whitespace-normal text-left" aria-label={`Zrušit filtr ${label}`} disabled={!hydrated} onClick={() => onApply(removeFilter(search, key))}>{label}<X className="ml-2 h-3.5 w-3.5 shrink-0" aria-hidden /></Button>)}
+          </div>
+        </div>
+      )}
+    </form>
   );
 }
 

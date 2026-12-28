@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Zjednodušit filtry Srovnávače: pět základních polí, Další filtry, společné potvrzení Hledat, rušitelné štítky a Vymazat vše; ověřeno čtyřmi testy pravidel a prohlížečem na počítači i telefonu.
+
 - [x] Historie běhů stahování: tabulka `aggregator_runs` (zdroj, typ běhu, čas a délka, výsledek, počty načtených/nových/ověřených/změn ceny/zmizelých, dotazy, neúspěšné stránky, pozice pokračování, shrnutí; 180 dní), zápis z pravidelných běhů i jednorázového dotažení a čtení na `/api/public/aggregator-runs?limit=&source=&outcome=` pouze se sdíleným heslem CARS-EU. Ověřeno skutečným během Sauta a Bazoše. Opraveno mazání posledního stavu ostatních zdrojů při každém běhu. Na ostrém webu po publikování.
 - [ ] V projektu CARS-EU upravit existující stránku „Historie stahování“ tak, aby `https://kontrolyaut.cz/api/public/aggregator-runs` načítala přes vlastní server s `AGGREGATOR_RUNS_ADMIN_SECRET`, nikoli přímo z prohlížeče; tento chat má k CARS-EU jen čtecí přístup.
 
