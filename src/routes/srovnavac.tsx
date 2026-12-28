@@ -12,11 +12,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FUELS, PAGE_SIZE, TRANSMISSIONS, daysOnMarket, formatDays, priceDifferencePercent, priceTimeline, removalWindowDays, similarSearch, typeBenchmark, TYPE_MIN_SAMPLE, type AggregatorListing, type TypePrices } from "@/lib/aggregator";
-import { getAggregatorOverview, getAggregatorTypePrices, searchAggregator } from "@/lib/aggregator.functions";
+import { getAggregatorOverview, getAggregatorRecommendations, getAggregatorTypePrices, searchAggregator } from "@/lib/aggregator.functions";
 
 import { activeFilters, ADVANCED_FILTERS, clearFilters, removeFilter, type SearchState } from "@/lib/aggregator-filters";
 import { canCompare, MAX_COMPARISON_CARS, toggleComparison } from "@/lib/aggregator-comparison";
 import { listingCardHighlights } from "@/lib/aggregator-card";
+import { recommendationCategory } from "@/lib/aggregator-recommendations";
 
 const TEXT_KEYS = ["q", "brand", "model", "fuel", "transmission", "status", "sort"] as const;
 const NUMBER_KEYS = ["yearFrom", "yearTo", "priceFrom", "priceTo", "kmFrom", "kmTo", "powerFrom", "powerTo", "page"] as const;
@@ -38,6 +39,10 @@ function readSearch(search: Record<string, unknown>): SearchState {
 
 const overviewOptions = queryOptions({ queryKey: ["aggregator", "overview"], queryFn: () => getAggregatorOverview() });
 const resultsOptions = (search: SearchState) => queryOptions({ queryKey: ["aggregator", "results", search], queryFn: () => searchAggregator({ data: search }) });
+const recommendationsOptions = (search: SearchState) => {
+  const category = recommendationCategory(search);
+  return queryOptions({ queryKey: ["aggregator", "recommendations", category], queryFn: () => getAggregatorRecommendations({ data: category }), staleTime: 60_000 });
+};
 
 const PAGE_URL = "https://kontrolyaut.cz/srovnavac";
 const SEO_TITLE = "Srovnávač ojetých aut: ceny a doba prodeje | KontrolyAut";
@@ -74,7 +79,7 @@ export const Route = createFileRoute("/srovnavac")({
   validateSearch: readSearch,
   loaderDeps: ({ search }) => search,
   loader: async ({ context, deps }) => {
-    await Promise.all([context.queryClient.ensureQueryData(overviewOptions), context.queryClient.ensureQueryData(resultsOptions(deps))]);
+    await Promise.all([context.queryClient.ensureQueryData(overviewOptions), context.queryClient.ensureQueryData(resultsOptions(deps)), context.queryClient.ensureQueryData(recommendationsOptions(deps))]);
   },
   head: () => ({
     meta: [
@@ -142,6 +147,7 @@ function AggregatorPage() {
   const navigate = Route.useNavigate();
   const { data: overview } = useSuspenseQuery(overviewOptions);
   const { data: results } = useSuspenseQuery(resultsOptions(search));
+  const { data: recommendations } = useSuspenseQuery(recommendationsOptions(search));
   const [selectedListing, setSelectedListing] = useState<AggregatorListing | null>(null);
   const [bookingListing, setBookingListing] = useState<AggregatorListing | null>(null);
   const [typeListing, setTypeListing] = useState<AggregatorListing | null>(null);
@@ -194,6 +200,15 @@ function AggregatorPage() {
       <p className="mt-3 text-xs text-muted-foreground">Po výběru značky a modelu se průměr i medián přepočítají jen za vybraný typ vozu. Doba prodeje se počítá ze skutečných dat: od data zveřejnění, které uvádí inzerát, do jeho zmizení ze zdrojového webu. Zmizení zjišťujeme opakovanou kontrolou, proto u každého vozu uvádíme, mezi kterými dvěma kontrolami k němu došlo. Zaplacenou cenu inzerát neuvádí.</p>
 
       <AggregatorFilters key={JSON.stringify(search)} search={search} brands={brands} facets={overview.facets} onApply={(next) => { void navigate({ to: ".", search: () => next }); }} />
+
+      <section aria-labelledby="agg-recommendations-heading" className="mt-8 rounded-2xl border border-primary/20 bg-primary/5 p-4 sm:p-6">
+        <h2 id="agg-recommendations-heading" className="text-xl font-bold">Doporučené vozy — {scope}</h2>
+        <p className="mt-2 text-sm text-muted-foreground">Dva nejlevnější vozy a jeden s největším zlevněním alespoň 10 % oproti první načtené ceně; pokud taková sleva není, třetí nejlevnější. Vybíráme z celé aktivní nabídky jen podle značky a modelu, ostatní filtry zde neplatí. Nízká cena nezaručuje dobrý technický stav.</p>
+        {!search.brand && <p className="mt-2 text-sm font-medium">Pro přesnější doporučení vyberte značku a model.</p>}
+        {recommendations.length ? <ul className="mt-4 grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {recommendations.map(({ listing, reason }) => <ListingCard key={listing.id} listing={listing} now={now} recommendation={reason} comparisonSelected={comparison.some((car) => car.id === listing.id)} comparisonFull={comparison.length >= MAX_COMPARISON_CARS} onCompare={() => toggleCar(listing)} onAnalyze={() => setSelectedListing(listing)} onBook={() => setBookingListing(listing)} onTypePrices={() => setTypeListing(listing)} onSimilar={() => showSimilar(listing)} />)}
+        </ul> : <p className="mt-4 text-sm text-muted-foreground">V této kategorii zatím nejsou aktivní vozy s uvedenou cenou.</p>}
+      </section>
 
       <section aria-label="Výsledky a řazení" className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-4 sm:flex sm:items-end sm:justify-between">
         <h2 id="agg-results" className="scroll-mt-24 text-xl font-bold" data-testid="agg-total">{results.total.toLocaleString("cs-CZ")} {removed ? "stažených inzerátů" : "inzerátů v nabídce"}</h2>
@@ -453,7 +468,7 @@ function Pick({ label, value, onChange, options, all, labels, disabled }: { labe
   );
 }
 
-function ListingCard({ listing, now, onAnalyze, onBook, onTypePrices, onSimilar, comparisonSelected, comparisonFull, onCompare }: { listing: AggregatorListing; now: Date; onAnalyze: () => void; onBook: () => void; onTypePrices: () => void; onSimilar: () => void; comparisonSelected: boolean; comparisonFull: boolean; onCompare: () => void }) {
+function ListingCard({ listing, now, onAnalyze, onBook, onTypePrices, onSimilar, comparisonSelected, comparisonFull, onCompare, recommendation }: { listing: AggregatorListing; now: Date; onAnalyze: () => void; onBook: () => void; onTypePrices: () => void; onSimilar: () => void; comparisonSelected: boolean; comparisonFull: boolean; onCompare: () => void; recommendation?: string }) {
   const hydrated = useHydrated();
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const days = daysOnMarket(listing, now);
@@ -469,6 +484,7 @@ function ListingCard({ listing, now, onAnalyze, onBook, onTypePrices, onSimilar,
         <Button type="button" size="sm" variant={comparisonSelected ? "default" : "secondary"} className="absolute right-3 top-3 shadow-sm" aria-pressed={comparisonSelected} aria-label={`Porovnat: ${listing.title}`} disabled={!hydrated || (comparisonFull && !comparisonSelected)} onClick={onCompare}>{comparisonSelected ? "Vybráno · odebrat" : "Porovnat"}</Button>
       </div>
       <div className="p-4">
+        {recommendation && <p className="mb-2 inline-flex items-center gap-1.5 text-xs font-bold text-primary"><TrendingDown className="h-4 w-4" aria-hidden />{recommendation}</p>}
         <div className="min-w-0">
           <h3 className="line-clamp-2 break-words font-semibold leading-snug">{listing.title}</h3>
           <p className="mt-2 text-xl font-extrabold text-primary">{listing.price_czk == null ? "Cena v inzerátu" : czk(listing.price_czk)}</p>

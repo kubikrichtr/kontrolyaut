@@ -78,6 +78,13 @@
       "when": 1798454745050,
       "tag": "0010_aggregator_runs_private_read",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798489442805,
+      "tag": "0011_aggregator_recommendation_candidates",
+      "breakpoints": true
     }
   ]
 }

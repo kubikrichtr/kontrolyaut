@@ -669,6 +669,46 @@ export type Database = {
         Args: { p_rows: Json; p_source_id: string }
         Returns: undefined
       }
+      aggregator_recommendation_candidates: {
+        Args: { p_brand?: string; p_model?: string }
+        Returns: {
+          brand: string | null
+          external_id: string
+          first_price_czk: number | null
+          first_seen_at: string
+          fuel: string | null
+          id: string
+          image_url: string | null
+          last_checked_at: string
+          last_confirmed_at: string
+          last_seen_at: string
+          locality: string | null
+          mileage_km: number | null
+          model: string | null
+          next_check_at: string
+          postal_code: string | null
+          posted_on: string | null
+          power_kw: number | null
+          price_checked_at: string | null
+          price_czk: number | null
+          removal_detected_at: string | null
+          removed_at: string | null
+          snippet: string | null
+          source_id: string
+          status: string
+          title: string
+          transmission: string | null
+          unchanged_checks: number
+          url: string
+          year: number | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "aggregator_listings"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       aggregator_record_checks: {
         Args: { p_alive: Json; p_gone: string[]; p_unknown: string[] }
         Returns: number

@@ -1,8 +1,23 @@
 import { createServerFn } from "@tanstack/react-start";
 import { PAGE_SIZE, TYPE_YEAR_SPAN, aggregatorSearchSchema, toAggregatorStats, toTypePrices, typePricesInputSchema, type AggregatorListing, type AggregatorOverview, type AggregatorResults, type PricePoint, type TypePriceReport } from "./aggregator";
 import { publicDb } from "./aggregator.server";
+import { chooseRecommendations } from "./aggregator-recommendations";
 
 const COLUMNS = "id, url, title, snippet, image_url, brand, model, year, mileage_km, fuel, transmission, power_kw, price_czk, first_price_czk, price_checked_at, locality, posted_on, first_seen_at, removed_at, last_confirmed_at, removal_detected_at, status, aggregator_sources(name)";
+
+export const getAggregatorRecommendations = createServerFn({ method: "GET" })
+  .inputValidator((input) => aggregatorSearchSchema.pick({ brand: true, model: true }).parse(input ?? {}))
+  .handler(async ({ data }) => {
+    const db = publicDb();
+    const rows = await db.rpc("aggregator_recommendation_candidates", { ...(data.brand ? { p_brand: data.brand } : {}), ...(data.model ? { p_model: data.model } : {}) }).select(COLUMNS);
+    if (rows.error) throw new Error("Doporučené vozy se nepodařilo načíst.");
+    const candidates = (rows.data ?? []).map(({ aggregator_sources, ...row }): AggregatorListing => ({ ...row, source_name: aggregator_sources?.name ?? "", price_history: [] }));
+    const selected = chooseRecommendations(candidates);
+    const ids = selected.map((item) => item.listing.id);
+    const history = ids.length ? await db.from("aggregator_price_history").select("listing_id, price_czk, recorded_at").in("listing_id", ids).order("recorded_at", { ascending: false }).order("id").limit(1000) : null;
+    if (history?.error) throw new Error("Historii doporučených vozů se nepodařilo načíst.");
+    return selected.map(({ listing, reason }) => ({ reason, listing: { ...listing, price_history: (history?.data ?? []).filter((point) => point.listing_id === listing.id).map(({ price_czk, recorded_at }) => ({ price_czk, recorded_at })) } }));
+  });
 
 export const getAggregatorOverview = createServerFn({ method: "GET" }).handler(async (): Promise<AggregatorOverview> => {
   const db = publicDb();
