@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Jednorázové dotažení Sauta: chráněný režim po osmi stránkách bez starých kontrol, deset skutečných navazujících dávek (80 stránek, 15 517 načtených, 11 920 nových inzerátů, bez chyb); v databázi 28 478 Sauto inzerátů / 28 390 aktivních, pokračování Škoda 600 000–999 999 Kč, posun 200. V prohlížeči 33 993 aktivních nabídek všech zdrojů; 86 testů prošlo. Pravidelný plán beze změny, opakovatelný režim na publikovaném serveru vyžaduje publikování.
+
 Agregátor autobazarů na /srovnavac (od 26. 12. 2026 veřejný: v menu, patičce, na hlavní stránce, v mapě webu a indexovaný):
 
 - [x] Plný provoz: odstraněno označení pilotní verze a zákaz indexace, doplněn titulek, popis, kanonická adresa a strukturovaná data; odkazy v menu, patičce, na hlavní stránce, v sitemap.xml a llms.txt; výzva ke kontrole technikem přímo na srovnávači.

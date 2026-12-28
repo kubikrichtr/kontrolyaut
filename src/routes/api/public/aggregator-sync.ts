@@ -1,16 +1,27 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
 import { authenticateCronRequest } from "@/integrations/supabase/cron-auth";
 
-// Called by the hourly schedule only; the shared secret is checked before any work starts.
+// Scheduled and one-off runs both authenticate before parsing input or writing.
 export const Route = createFileRoute("/api/public/aggregator-sync")({
   server: {
     handlers: {
       POST: async ({ request }) => {
         const denied = await authenticateCronRequest(request);
         if (denied) return denied;
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        const { runAggregator, snapshotTypePrices } = await import("@/lib/aggregator.server");
+        const input = z.object({ mode: z.enum(["scheduled", "sauto-catchup"]).default("scheduled") }).strict();
+        let mode: "scheduled" | "sauto-catchup";
         try {
+          const body = await request.text();
+          if (body.length > 256) return Response.json({ error: "Invalid input" }, { status: 400 });
+          mode = input.parse(body ? JSON.parse(body) : {}).mode;
+        } catch {
+          return Response.json({ error: "Invalid input" }, { status: 400 });
+        }
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { runAggregator, runSautoCatchup, snapshotTypePrices } = await import("@/lib/aggregator.server");
+        try {
+          if (mode === "sauto-catchup") return Response.json(await runSautoCatchup(supabaseAdmin));
           const result = await runAggregator(supabaseAdmin);
           await snapshotTypePrices(supabaseAdmin);
           return Response.json(result);

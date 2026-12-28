@@ -556,6 +556,27 @@ export async function readSautoBatch(cursor: number, pageCount: number, currentY
   });
 }
 
+/** One authenticated catch-up request: eight pages, no old-ad rechecks or source rotation. */
+export async function runSautoCatchup(db: Db, readBatch = readSautoBatch) {
+  const { urls } = await readConfiguredSources();
+  const found = await db.from("aggregator_sources").select("id, url, crawl_offset").eq("kind", "sauto").eq("active", true).in("url", urls).limit(1).maybeSingle();
+  fail("catchup source", found.error);
+  const source = found.data;
+  if (!source) throw new Error("Sauto is not an active configured source");
+  const batch = await readBatch(source.crawl_offset, 8, new Date().getUTCFullYear(), new URL(source.url).hostname);
+  if (!batch.rows.length && batch.failures) throw new Error("Sauto catchup could not read any listings");
+  const rows = [...new Map(batch.rows.map((row) => [row.external_id, row])).values()];
+  const ingest = await db.rpc("aggregator_ingest", { p_source_id: source.id, p_rows: rows });
+  fail("catchup ingest", ingest.error);
+  const next = sautoSmartPlan(batch.cursor);
+  const status = `Jednorázové dotažení: načteno ${rows.length} inzerátů (${ingest.data ?? 0} nových); ${batch.coveragePages} postupných stránek; pokračování ${next.band.brand ?? "všechny značky"} ${next.band.from ?? 0}–${next.band.to ?? "bez stropu"} Kč, posun ${next.offset}; neúspěšných stránek ${batch.failures}`;
+  // Only advance after ingestion, and never overwrite progress from another invocation.
+  const saved = await db.from("aggregator_sources").update({ crawl_offset: batch.cursor, last_run_at: new Date().toISOString(), last_status: status }).eq("id", source.id).eq("crawl_offset", source.crawl_offset).select("id");
+  fail("catchup progress", saved.error);
+  if (!saved.data?.length) throw new Error("Concurrent Sauto run; stop catchup and read the saved cursor again");
+  return { source: source.url, status, loaded: rows.length, added: ingest.data ?? 0, requests: batch.requests, failures: batch.failures, cursor: batch.cursor, next };
+}
+
 export async function runAggregator(db: Db): Promise<{ source: string | null; status: string }> {
   const { urls, intervalHours, sautoPages } = await readConfiguredSources();
   const exportCode = tipcarsCode(process.env["TIPCARS_EXPORT_CODE"]);
