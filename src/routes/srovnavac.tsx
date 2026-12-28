@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { createFileRoute, useHydrated, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { queryOptions, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { BarChart3, CalendarDays, Car, ClipboardCheck, CopyPlus, ExternalLink, Fuel, Gauge, MapPin, Search, Settings2, Sparkles, TrendingDown, X } from "lucide-react";
+import { BarChart3, CalendarDays, Car, ChevronDown, ClipboardCheck, CopyPlus, ExternalLink, Fuel, Gauge, MapPin, Search, Settings2, Sparkles, TrendingDown, X } from "lucide-react";
 import { ListingAnalyzer } from "@/components/site/ListingAnalyzer";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { getAggregatorOverview, getAggregatorTypePrices, searchAggregator } from
 
 import { activeFilters, ADVANCED_FILTERS, clearFilters, removeFilter, type SearchState } from "@/lib/aggregator-filters";
 import { canCompare, MAX_COMPARISON_CARS, toggleComparison } from "@/lib/aggregator-comparison";
+import { listingCardHighlights } from "@/lib/aggregator-card";
 
 const TEXT_KEYS = ["q", "brand", "model", "fuel", "transmission", "status", "sort"] as const;
 const NUMBER_KEYS = ["yearFrom", "yearTo", "priceFrom", "priceTo", "kmFrom", "kmTo", "powerFrom", "powerTo", "page"] as const;
@@ -458,21 +459,25 @@ function ListingCard({ listing, now, onAnalyze, onBook, onTypePrices, onSimilar,
   const days = daysOnMarket(listing, now);
   const window = removalWindowDays(listing);
   const steps = priceTimeline(listing.price_history);
-  const shown = steps.slice(-5);
-  const drop = listing.first_price_czk && listing.price_czk && listing.price_czk < listing.first_price_czk ? listing.first_price_czk - listing.price_czk : 0;
+  const { discount: drop, newlyAdded, longOnMarket } = listingCardHighlights(listing, now);
   return (
     <li className="flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-sm">
-      <div className="relative aspect-[4/3] w-full overflow-hidden bg-muted" data-testid="agg-photo">
+      <div className="relative aspect-[16/9] w-full overflow-hidden bg-muted" data-testid="agg-photo">
         {listing.image_url && failedImage !== listing.image_url
           ? <img ref={(image) => { if (image?.complete && image.naturalWidth === 0) setFailedImage(listing.image_url); }} src={listing.image_url} alt={`Fotografie vozu ${listing.title}`} width={480} height={360} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailedImage(listing.image_url)} className="h-full w-full object-cover" />
           : <div className="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground"><Car className="h-10 w-10" aria-hidden /><span className="text-sm">Fotografie není dostupná</span></div>}
+        <Button type="button" size="sm" variant={comparisonSelected ? "default" : "secondary"} className="absolute right-3 top-3 shadow-sm" aria-pressed={comparisonSelected} aria-label={`Porovnat: ${listing.title}`} disabled={!hydrated || (comparisonFull && !comparisonSelected)} onClick={onCompare}>{comparisonSelected ? "Vybráno · odebrat" : "Porovnat"}</Button>
       </div>
       <div className="p-4">
-        <Button type="button" size="sm" variant={comparisonSelected ? "default" : "outline"} className="mb-3 w-full" aria-pressed={comparisonSelected} aria-label={`Porovnat: ${listing.title}`} disabled={!hydrated || (comparisonFull && !comparisonSelected)} onClick={onCompare}>{comparisonSelected ? "Vybráno k porovnání · odebrat" : "Přidat k porovnání"}</Button>
         <div className="min-w-0">
-          <h3 className="line-clamp-2 font-semibold leading-snug">{listing.title}</h3>
+          <h3 className="line-clamp-2 break-words font-semibold leading-snug">{listing.title}</h3>
           <p className="mt-2 text-xl font-extrabold text-primary">{listing.price_czk == null ? "Cena v inzerátu" : czk(listing.price_czk)}</p>
-          {drop > 0 && <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-emerald-700"><TrendingDown className="h-3.5 w-3.5" aria-hidden />zlevněno o {czk(drop)}</p>}
+          {(drop > 0 || newlyAdded || longOnMarket || listing.removed_at) && <div className="mt-2 flex flex-wrap gap-1.5 text-xs font-semibold">
+            {drop > 0 && <span title="Oproti první načtené ceně" className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-primary"><TrendingDown className="h-3.5 w-3.5" aria-hidden />Zlevněno o {czk(drop)}</span>}
+            {longOnMarket && <span title="V nabídce alespoň 30 dní" className="rounded-full bg-secondary px-2.5 py-1 text-secondary-foreground">Dlouho v nabídce</span>}
+            {newlyAdded && <span title="Přidáno do Srovnávače během posledních 48 hodin; inzerát může být starší" className="rounded-full bg-accent px-2.5 py-1 text-accent-foreground">Nově přidané</span>}
+            {listing.removed_at && <span className="rounded-full bg-muted px-2.5 py-1 text-muted-foreground">Stažený inzerát</span>}
+          </div>}
         </div>
       </div>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-t px-4 py-3 text-sm text-muted-foreground">
@@ -483,14 +488,14 @@ function ListingCard({ listing, now, onAnalyze, onBook, onTypePrices, onSimilar,
         <Fact icon={<MapPin className="h-4 w-4" aria-hidden />} term="Lokalita">{listing.locality ?? "neuvedeno"}</Fact>
         <Fact icon={<CalendarDays className="h-4 w-4" aria-hidden />} term={listing.removed_at ? "Bylo v nabídce" : "V nabídce"}>{formatDays(days)}</Fact>
       </dl>
-      <div className="border-t px-4 py-3 text-sm" data-testid="agg-history">
-        <h4 className="text-xs font-semibold text-muted-foreground">Vývoj ceny</h4>
+      <details className="group border-t px-4 py-3 text-sm">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 font-medium [&::-webkit-details-marker]:hidden">Historie ceny <span className="flex items-center gap-2 text-xs text-muted-foreground">{steps.length} {steps.length === 1 ? "záznam" : steps.length >= 2 && steps.length <= 4 ? "záznamy" : "záznamů"}<ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden /></span></summary>
+        <div className="mt-3" data-testid="agg-history">
         {steps.length === 0 ? (
           <p className="mt-1 text-muted-foreground">Inzerát cenu neuvádí.</p>
         ) : (
           <ol className="mt-1 space-y-1">
-            {steps.length > shown.length && <li className="text-xs text-muted-foreground">Starší změny: {steps.length - shown.length}</li>}
-            {shown.map((step) => (
+            {steps.map((step) => (
               <li key={step.recorded_at} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-3">
                 <span className="text-muted-foreground">{day(step.recorded_at)}</span>
                 <span className="font-medium">{czk(step.price_czk)}</span>
@@ -507,9 +512,13 @@ function ListingCard({ listing, now, onAnalyze, onBook, onTypePrices, onSimilar,
             ? `Zveřejněno ${day(listing.posted_on ?? listing.first_seen_at)}, zmizelo ${window === 0 || !listing.removal_detected_at ? day(listing.removed_at) : `mezi ${day(listing.last_confirmed_at)} a ${day(listing.removal_detected_at)}`} — prodej trval přibližně ${formatDays(days)}.`
             : `Zveřejněno ${day(listing.posted_on ?? listing.first_seen_at)}, v nabídce ${formatDays(days)}; naposledy ověřeno ${day(listing.last_confirmed_at)}${listing.price_checked_at ? `, cena ověřena ${day(listing.price_checked_at)}` : ""}.`}
         </p>
-      </div>
+        </div>
+      </details>
       <div className="mt-auto space-y-2 border-t px-4 py-3">
         {!listing.removed_at && <Button type="button" className="w-full gap-2" disabled={!hydrated} onClick={onBook}><ClipboardCheck className="h-4 w-4" aria-hidden />Objednat kontrolu technikem</Button>}
+        <details className="group/actions">
+          <summary className="flex cursor-pointer list-none items-center justify-between py-2 text-sm font-medium text-muted-foreground [&::-webkit-details-marker]:hidden">Další možnosti<ChevronDown className="h-4 w-4 transition-transform group-open/actions:rotate-180" aria-hidden /></summary>
+          <div className="space-y-2 pt-1">
         <Button type="button" variant="outline" className="w-full gap-2" disabled={!hydrated} onClick={onAnalyze}><Sparkles className="h-4 w-4" aria-hidden />AI kontrola inzerátu</Button>
         {listing.brand && (
           <div className="grid gap-2 sm:grid-cols-2">
@@ -517,6 +526,8 @@ function ListingCard({ listing, now, onAnalyze, onBook, onTypePrices, onSimilar,
             <Button type="button" variant="ghost" size="sm" className={listing.model ? "gap-2" : "gap-2 sm:col-span-2"} disabled={!hydrated} onClick={onSimilar}><CopyPlus className="h-4 w-4 shrink-0" aria-hidden />Podobné vozy</Button>
           </div>
         )}
+          </div>
+        </details>
       </div>
       <a href={listing.url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center justify-center gap-2 border-t px-4 py-3 text-sm font-semibold text-primary hover:bg-muted">
         {/^https:\/\/[^/]+\/?$/.test(listing.url) ? "Nabídka z webu" : listing.removed_at ? "Původní inzerát" : "Otevřít inzerát"} — {listing.source_name}<ExternalLink className="h-4 w-4" aria-hidden />

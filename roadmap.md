@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Zkrátit karty Srovnávače: výrazné štítky, rozbalovací historie a další možnosti; testy štítků a prohlížeč ověřily historii, AI dialog, porovnání, otevření objednávky bez odeslání, tablet a telefon.
+
 - [x] Výběr 2–3 aut, porovnání parametrů vedle sebe a otevření předvyplněné kontroly; tři testy pravidel a prohlížeč ověřily limit, odebírání, výběr mezi stránkami, telefon a předvyplnění objednávky bez odeslání poptávky.
 
 - [x] Zjednodušit filtry Srovnávače: pět základních polí, Další filtry, společné potvrzení Hledat, rušitelné štítky a Vymazat vše; ověřeno čtyřmi testy pravidel a prohlížečem na počítači i telefonu.
