@@ -15,6 +15,7 @@ import { FUELS, PAGE_SIZE, TRANSMISSIONS, daysOnMarket, formatDays, priceDiffere
 import { getAggregatorOverview, getAggregatorTypePrices, searchAggregator } from "@/lib/aggregator.functions";
 
 import { activeFilters, ADVANCED_FILTERS, clearFilters, removeFilter, type SearchState } from "@/lib/aggregator-filters";
+import { canCompare, MAX_COMPARISON_CARS, toggleComparison } from "@/lib/aggregator-comparison";
 
 const TEXT_KEYS = ["q", "brand", "model", "fuel", "transmission", "status", "sort"] as const;
 const NUMBER_KEYS = ["yearFrom", "yearTo", "priceFrom", "priceTo", "kmFrom", "kmTo", "powerFrom", "powerTo", "page"] as const;
@@ -143,6 +144,10 @@ function AggregatorPage() {
   const [selectedListing, setSelectedListing] = useState<AggregatorListing | null>(null);
   const [bookingListing, setBookingListing] = useState<AggregatorListing | null>(null);
   const [typeListing, setTypeListing] = useState<AggregatorListing | null>(null);
+  const [comparison, setComparison] = useState<AggregatorListing[]>([]);
+  const [comparisonOpen, setComparisonOpen] = useState(false);
+  const hydrated = useHydrated();
+  const toggleCar = (listing: AggregatorListing) => setComparison((selected) => toggleComparison(selected, listing));
 
   const update = (patch: SearchState, drop: Array<keyof SearchState> = []) => {
     void navigate({ to: ".", search: (prev) => {
@@ -169,7 +174,7 @@ function AggregatorPage() {
   const now = new Date();
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+    <div className={`mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 ${comparison.length ? "pb-64 sm:pb-40" : ""}`}>
       <p className="inline-flex rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">Zdarma a bez registrace</p>
       <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">Srovnávač inzerátů ojetých vozů</h1>
       <p className="mt-2 max-w-3xl text-muted-foreground">Ojetá auta z českých autobazarů na jednom místě. U každého vozu vidíte vývoj ceny, jak dlouho je v nabídce a za kolik se stejný typ běžně prodává — než zavoláte prodejci, víte, jestli cena sedí.</p>
@@ -199,7 +204,7 @@ function AggregatorPage() {
         <p className="mt-4 rounded-2xl border border-dashed p-8 text-center text-muted-foreground">Žádný inzerát neodpovídá zadání. Zkuste filtr uvolnit.</p>
       ) : (
         <ul className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {results.listings.map((listing) => <ListingCard key={listing.id} listing={listing} now={now} onAnalyze={() => setSelectedListing(listing)} onBook={() => setBookingListing(listing)} onTypePrices={() => setTypeListing(listing)} onSimilar={() => showSimilar(listing)} />)}
+          {results.listings.map((listing) => <ListingCard key={listing.id} listing={listing} now={now} comparisonSelected={comparison.some((car) => car.id === listing.id)} comparisonFull={comparison.length >= MAX_COMPARISON_CARS} onCompare={() => toggleCar(listing)} onAnalyze={() => setSelectedListing(listing)} onBook={() => setBookingListing(listing)} onTypePrices={() => setTypeListing(listing)} onSimilar={() => showSimilar(listing)} />)}
         </ul>
       )}
 
@@ -232,6 +237,22 @@ function AggregatorPage() {
           ))}
         </dl>
       </section>
+      {comparison.length > 0 && <section aria-label="Vybraná auta k porovnání" className="fixed inset-x-0 bottom-0 z-40 border-t bg-background p-4 shadow-lg">
+        <div className="mx-auto grid max-w-7xl gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold" role="status">Vybráno {comparison.length} ze 3 aut{comparison.length === 1 ? " — přidejte ještě jedno auto" : comparison.length === 3 ? " — pro jiné auto nejprve jedno odeberte" : ""}</p>
+            <div className="mt-2 flex flex-wrap gap-2">{comparison.map((car) => <Button key={car.id} size="sm" variant="outline" className="min-w-0 max-w-full gap-2" aria-label={`Odebrat z porovnání: ${car.title}`} onClick={() => toggleCar(car)}><span className="truncate">{car.title}</span><X className="h-4 w-4 shrink-0" aria-hidden /></Button>)}</div>
+          </div>
+          <div className="flex gap-2"><Button variant="ghost" onClick={() => { setComparison([]); setComparisonOpen(false); }}>Vymazat výběr</Button><Button disabled={!hydrated || !canCompare(comparison)} onClick={() => setComparisonOpen(true)}>Porovnat auta ({comparison.length})</Button></div>
+        </div>
+      </section>}
+      <Dialog open={comparisonOpen && canCompare(comparison)} onOpenChange={setComparisonOpen}>
+        <DialogContent className="max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-6xl min-w-0 overflow-y-auto rounded-2xl p-4 sm:p-6">
+          <DialogTitle className="pr-8">Porovnání vybraných aut</DialogTitle>
+          <DialogDescription>Údaje pocházejí z inzerátů, nikoli z technické prohlídky. Na telefonu posuňte tabulku do stran. Kontrola vozu od 3 790 Kč včetně DPH + doprava.</DialogDescription>
+          <ComparisonTable listings={comparison} now={now} onRemove={(listing) => { toggleCar(listing); if (comparison.length <= 2) setComparisonOpen(false); }} onBook={(listing) => { setComparisonOpen(false); setBookingListing(listing); }} />
+        </DialogContent>
+      </Dialog>
       <Dialog open={selectedListing !== null} onOpenChange={(open) => { if (!open) setSelectedListing(null); }}>
         <DialogContent className="max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-3xl overflow-y-auto rounded-2xl">
           <DialogTitle className="pr-8">AI kontrola inzerátu</DialogTitle>
@@ -431,7 +452,7 @@ function Pick({ label, value, onChange, options, all, labels, disabled }: { labe
   );
 }
 
-function ListingCard({ listing, now, onAnalyze, onBook, onTypePrices, onSimilar }: { listing: AggregatorListing; now: Date; onAnalyze: () => void; onBook: () => void; onTypePrices: () => void; onSimilar: () => void }) {
+function ListingCard({ listing, now, onAnalyze, onBook, onTypePrices, onSimilar, comparisonSelected, comparisonFull, onCompare }: { listing: AggregatorListing; now: Date; onAnalyze: () => void; onBook: () => void; onTypePrices: () => void; onSimilar: () => void; comparisonSelected: boolean; comparisonFull: boolean; onCompare: () => void }) {
   const hydrated = useHydrated();
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const days = daysOnMarket(listing, now);
@@ -447,6 +468,7 @@ function ListingCard({ listing, now, onAnalyze, onBook, onTypePrices, onSimilar 
           : <div className="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground"><Car className="h-10 w-10" aria-hidden /><span className="text-sm">Fotografie není dostupná</span></div>}
       </div>
       <div className="p-4">
+        <Button type="button" size="sm" variant={comparisonSelected ? "default" : "outline"} className="mb-3 w-full" aria-pressed={comparisonSelected} aria-label={`Porovnat: ${listing.title}`} disabled={!hydrated || (comparisonFull && !comparisonSelected)} onClick={onCompare}>{comparisonSelected ? "Vybráno k porovnání · odebrat" : "Přidat k porovnání"}</Button>
         <div className="min-w-0">
           <h3 className="line-clamp-2 font-semibold leading-snug">{listing.title}</h3>
           <p className="mt-2 text-xl font-extrabold text-primary">{listing.price_czk == null ? "Cena v inzerátu" : czk(listing.price_czk)}</p>
@@ -501,6 +523,33 @@ function ListingCard({ listing, now, onAnalyze, onBook, onTypePrices, onSimilar 
       </a>
     </li>
   );
+}
+
+function ComparisonTable({ listings, now, onBook, onRemove }: { listings: AggregatorListing[]; now: Date; onBook: (listing: AggregatorListing) => void; onRemove: (listing: AggregatorListing) => void }) {
+  const rows: Array<{ label: string; value: (listing: AggregatorListing) => React.ReactNode }> = [
+    { label: "Cena", value: (car) => car.price_czk == null ? "neuvedeno" : czk(car.price_czk) },
+    { label: "Značka / model", value: (car) => [car.brand, car.model].filter(Boolean).join(" ") || "neuvedeno" },
+    { label: "Rok výroby", value: (car) => car.year ?? "neuvedeno" },
+    { label: "Nájezd", value: (car) => car.mileage_km == null ? "neuvedeno" : `${car.mileage_km.toLocaleString("cs-CZ")} km` },
+    { label: "Palivo", value: (car) => car.fuel ?? "neuvedeno" },
+    { label: "Výkon", value: (car) => car.power_kw == null ? "neuvedeno" : `${car.power_kw} kW` },
+    { label: "Převodovka", value: (car) => car.transmission ?? "neuvedeno" },
+    { label: "Lokalita", value: (car) => car.locality ?? "neuvedeno" },
+    { label: "Stav nabídky", value: (car) => car.removed_at ? "Stažený inzerát" : "V nabídce" },
+    { label: "Doba v nabídce", value: (car) => formatDays(daysOnMarket(car, now)) },
+    { label: "První načtená cena", value: (car) => car.first_price_czk == null ? "neuvedeno" : czk(car.first_price_czk) },
+    { label: "Zdroj", value: (car) => car.source_name },
+    { label: "Naposledy ověřeno", value: (car) => day(car.last_confirmed_at) },
+  ];
+  return <div className="max-h-[60dvh] min-h-0 min-w-0 overflow-auto rounded-xl border focus-visible:outline-2 focus-visible:outline-ring" tabIndex={0} role="region" aria-label="Tabulka porovnání aut">
+    <table className="w-full table-fixed text-left text-sm" style={{ minWidth: `${160 + listings.length * 230}px` }}>
+      <caption className="sr-only">Parametry {listings.length} vybraných aut vedle sebe</caption>
+      <thead><tr className="border-b bg-muted/50"><th scope="col" className="w-40 p-3 align-top">Parametr</th>{listings.map((car) => <th key={car.id} scope="col" className="p-3 align-top"><p className="break-words font-semibold">{car.title}</p><Button variant="ghost" size="sm" className="mt-2" aria-label={`Odebrat z porovnání: ${car.title}`} onClick={() => onRemove(car)}>Odebrat</Button></th>)}</tr></thead>
+      <tbody>{rows.map((row) => <tr key={row.label} className="border-b even:bg-muted/30"><th scope="row" className="p-3 align-top font-medium">{row.label}</th>{listings.map((car) => <td key={car.id} className={`break-words p-3 align-top ${row.label === "Cena" ? "text-lg font-bold text-primary" : ""}`}>{row.value(car)}</td>)}</tr>)}
+        <tr><th scope="row" className="p-3 align-top font-medium">Další krok</th>{listings.map((car) => <td key={car.id} className="p-3 align-top"><div className="flex flex-col gap-3">{!car.removed_at ? <Button className="h-auto whitespace-normal py-2" onClick={() => onBook(car)}>Objednat kontrolu technikem</Button> : <p className="text-muted-foreground">Inzerát už není v nabídce.</p>}<a href={car.url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-2 font-semibold text-primary underline">{/^https:\/\/[^/]+\/?$/.test(car.url) ? "Nabídka z webu" : "Otevřít inzerát"}<ExternalLink className="h-4 w-4 shrink-0" aria-hidden /></a></div></td>)}</tr>
+      </tbody>
+    </table>
+  </div>;
 }
 
 function Fact({ icon, term, children }: { icon: React.ReactNode; term: string; children: React.ReactNode }) {
