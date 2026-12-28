@@ -548,6 +548,17 @@ function fail(step: string, error: { message: string } | null): void {
   if (error) throw new Error(`${step}: ${error.message}`);
 }
 
+export type RunLog = {
+  mode?: "scheduled" | "sauto-catchup"; outcome: "ok" | "partial" | "failed" | "idle";
+  loaded?: number; added?: number; checked?: number; price_changes?: number; removed?: number; unclear?: number;
+  requests?: number; failed_pages?: number; crawl_offset?: number; next_position?: string;
+};
+
+/** One database call appends the run to the public history and, when asked, stamps the source's last status. */
+async function logRun(db: Db, sourceId: string, status: string, touch: boolean, startedAt: string, run: RunLog): Promise<{ message: string } | null> {
+  return (await db.rpc("aggregator_log_run", { p_source_id: sourceId, p_status: status, p_touch: touch, p_run: { mode: "scheduled", ...run, started_at: startedAt } })).error;
+}
+
 /** Shared by the scheduled writer and the read-only live verification. */
 export async function readSautoBatch(cursor: number, pageCount: number, currentYear: number, host = "www.sauto.cz") {
   return crawlSautoPages(cursor, parseSautoPageCount(String(pageCount)), async (offset, band) => {
@@ -558,11 +569,25 @@ export async function readSautoBatch(cursor: number, pageCount: number, currentY
 
 /** One authenticated catch-up request: eight pages, no old-ad rechecks or source rotation. */
 export async function runSautoCatchup(db: Db, readBatch = readSautoBatch) {
+  const startedAt = new Date().toISOString();
   const { urls } = await readConfiguredSources();
   const found = await db.from("aggregator_sources").select("id, url, crawl_offset").eq("kind", "sauto").eq("active", true).in("url", urls).limit(1).maybeSingle();
   fail("catchup source", found.error);
   const source = found.data;
   if (!source) throw new Error("Sauto is not an active configured source");
+  try {
+    return await sautoCatchupBatch(db, source, startedAt, readBatch);
+  } catch (error) {
+    // The history is public, so a failed batch gets a fixed text instead of the raw error.
+    const text = error instanceof Error ? error.message : "";
+    const reason = text.startsWith("Concurrent") ? "souběžně běžel jiný běh, pozice se neposunula" : text.includes("could not read") ? "Sauto neodpovědělo" : "uložení se nezdařilo, pozice se neposunula";
+    const logged = await logRun(db, source.id, `Jednorázové dotažení se nezdařilo: ${reason}`, false, startedAt, { mode: "sauto-catchup", outcome: "failed", crawl_offset: source.crawl_offset });
+    if (logged) console.error("aggregator run log failed", logged.message);
+    throw error;
+  }
+}
+
+async function sautoCatchupBatch(db: Db, source: { id: string; url: string; crawl_offset: number }, startedAt: string, readBatch: typeof readSautoBatch) {
   const batch = await readBatch(source.crawl_offset, 8, new Date().getUTCFullYear(), new URL(source.url).hostname);
   if (!batch.rows.length && batch.failures) throw new Error("Sauto catchup could not read any listings");
   const rows = [...new Map(batch.rows.map((row) => [row.external_id, row])).values()];
@@ -574,16 +599,24 @@ export async function runSautoCatchup(db: Db, readBatch = readSautoBatch) {
   const saved = await db.from("aggregator_sources").update({ crawl_offset: batch.cursor, last_run_at: new Date().toISOString(), last_status: status }).eq("id", source.id).eq("crawl_offset", source.crawl_offset).select("id");
   fail("catchup progress", saved.error);
   if (!saved.data?.length) throw new Error("Concurrent Sauto run; stop catchup and read the saved cursor again");
+  const logged = await logRun(db, source.id, status, false, startedAt, {
+    mode: "sauto-catchup", outcome: batch.failures ? "partial" : "ok", loaded: rows.length, added: ingest.data ?? 0,
+    requests: batch.requests, failed_pages: batch.failures, crawl_offset: batch.cursor,
+    next_position: `${next.band.brand ?? "všechny značky"} ${next.band.from ?? 0}–${next.band.to ?? "bez stropu"} Kč, posun ${next.offset}`,
+  });
+  // The ads are already stored; a missing history row must not fail the batch.
+  if (logged) console.error("aggregator run log failed", logged.message);
   return { source: source.url, status, loaded: rows.length, added: ingest.data ?? 0, requests: batch.requests, failures: batch.failures, cursor: batch.cursor, next };
 }
 
 export async function runAggregator(db: Db): Promise<{ source: string | null; status: string }> {
+  const startedAt = new Date().toISOString();
   const { urls, intervalHours, sautoPages } = await readConfiguredSources();
   const exportCode = tipcarsCode(process.env["TIPCARS_EXPORT_CODE"]);
   const ready = (kind: string) => canCrawlSource(kind, exportCode !== "");
   const upsert = await db.from("aggregator_sources").upsert(
     urls.map((url) => ({ url, name: sourceKind(url) === "bazos" ? "Bazoš" : sourceKind(url) === "sauto" ? "Sauto" : sourceKind(url) === "tipcars" ? "TipCars" : sourceKind(url) === "arval" ? "Arval" : sourceKind(url) === "sbazar" ? "Sbazar" : sourceKind(url) === "annonce" ? "Annonce" : new URL(url).hostname.replace(/^www\./, ""), kind: sourceKind(url), active: true,
-      ...(!ready(sourceKind(url)) ? { last_status: sourceKind(url) === "tipcars" ? TIPCARS_PENDING_STATUS : "Tento web zatím neumíme načítat" } : {}),
+      // Every row carries the same keys: a status on only some rows made the bulk write blank the others' last status.
     })),
     { onConflict: "url" },
   );
@@ -601,14 +634,18 @@ export async function runAggregator(db: Db): Promise<{ source: string | null; st
     // A quiet hour is used to copy TipCars photos that are still waiting in the queue.
     const tipcars = crawlable.find((row) => row.kind === "tipcars");
     const photos = tipcars ? await storeTipcarsPhotos(db, tipcars.id, exportCode, PHOTOS_PER_IDLE_RUN) : 0;
-    return { source: null, status: `Další načítání po ${intervalHours} hodinách od posledního běhu zdroje${photos ? `; uloženo ${photos} fotografií TipCars` : ""}` };
+    const status = `Další načítání po ${intervalHours} hodinách od posledního běhu zdroje${photos ? `; uloženo ${photos} fotografií TipCars` : ""}`;
+    const idle = await db.from("aggregator_runs").insert({ outcome: "idle", started_at: startedAt, duration_ms: Date.now() - Date.parse(startedAt), message: status });
+    if (idle.error) console.error("aggregator run log failed", idle.error.message);
+    return { source: null, status };
   }
-  const finish = async (status: string) => {
-    fail("source status", (await db.from("aggregator_sources").update({ last_run_at: new Date().toISOString(), last_status: status }).eq("id", source.id)).error);
+  // The same call stamps the source and appends the run to the history, so logging costs no extra request.
+  const finish = async (status: string, run: RunLog = { outcome: "failed" }) => {
+    fail("source status", await logRun(db, source.id, status, true, startedAt, run));
     return { source: source.url, status };
   };
   if (source.kind === "tipcars") {
-    try { return await finish(await runTipcars(db, source.id, exportCode)); }
+    try { return await finish(await runTipcars(db, source.id, exportCode), { outcome: "ok" }); }
     catch (error) {
       if (error instanceof TipcarsExportError) return finish(`XML-export TipCars požadavek odmítl (chyba ${error.code}); ověřte registrační kód a domluvené časy stahování`);
       console.error("aggregator TipCars run failed", error instanceof Error ? error.message : "");
@@ -624,13 +661,15 @@ export async function runAggregator(db: Db): Promise<{ source: string | null; st
     const rows = new Map<string, ParsedListing>();
     let nextOffset: number | null = null;
     let sautoProgress = "";
+    let sautoRun: Pick<RunLog, "requests" | "failed_pages" | "next_position"> = {};
     let crawledTargets: string[] = [];
     if (source.kind === "sauto") {
       const result = await readSautoBatch(source.crawl_offset, sautoPages, currentYear, host);
-      if (!result.rows.length && result.failures) return finish("Zdroj neodpověděl nebo výpis neobsahuje rozpoznané vozy, zkusíme to při dalším běhu");
+      if (!result.rows.length && result.failures) return finish("Zdroj neodpověděl nebo výpis neobsahuje rozpoznané vozy, zkusíme to při dalším běhu", { outcome: "failed", requests: result.requests, failed_pages: result.failures, crawl_offset: source.crawl_offset });
       for (const row of result.rows) rows.set(row.external_id, row);
       nextOffset = result.cursor;
       const next = sautoSmartPlan(nextOffset);
+      sautoRun = { requests: result.requests, failed_pages: result.failures, next_position: `${next.band.brand ?? "všechny značky"} ${next.band.from ?? 0}–${next.band.to ?? "bez stropu"} Kč, posun ${next.offset}` };
       sautoProgress = `; Sauto ${result.coveragePages} postupných stránek, pokračování ${next.band.brand ?? "všechny značky"} ${next.band.from ?? 0}–${next.band.to ?? "bez stropu"} Kč, posun ${next.offset}${result.failures ? "; neúspěšná stránka čeká na opakování" : ""}`;
     } else if (source.kind === "annonce") {
       const start = Math.max(2, source.crawl_offset);
@@ -732,7 +771,10 @@ export async function runAggregator(db: Db): Promise<{ source: string | null; st
       priceChanges = recorded.data ?? 0;
     }
 
-    return finish(`Načteno ${rows.size} inzerátů (${ingest.data ?? 0} nových), ověřeno ${alive.length + gone.length}, změn ceny při ověření ${priceChanges}, zmizelo ${gone.length}, nejasných ${unknown.length}${sautoProgress}`);
+    return finish(`Načteno ${rows.size} inzerátů (${ingest.data ?? 0} nových), ověřeno ${alive.length + gone.length}, změn ceny při ověření ${priceChanges}, zmizelo ${gone.length}, nejasných ${unknown.length}${sautoProgress}`, {
+      outcome: sautoRun.failed_pages ? "partial" : "ok", loaded: rows.size, added: ingest.data ?? 0, checked: alive.length + gone.length,
+      price_changes: priceChanges, removed: gone.length, unclear: unknown.length, ...(nextOffset !== null ? { crawl_offset: nextOffset } : {}), ...sautoRun,
+    });
   } catch (error) {
     console.error("aggregator run failed", error);
     await finish("Načtení se nezdařilo, zkusíme to při dalším běhu");

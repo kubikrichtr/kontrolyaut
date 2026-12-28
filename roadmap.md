@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Historie běhů stahování: tabulka `aggregator_runs` (zdroj, typ běhu, čas a délka, výsledek, počty načtených/nových/ověřených/změn ceny/zmizelých, dotazy, neúspěšné stránky, pozice pokračování, shrnutí; 180 dní), zápis z pravidelných běhů i jednorázového dotažení a veřejné čtení na `/api/public/aggregator-runs?limit=&source=&outcome=`. Ověřeno skutečným během Sauta a Bazoše. Opraveno mazání posledního stavu ostatních zdrojů při každém běhu. Na ostrém webu po publikování.
+- [ ] V projektu CARS-EU přidat do admin menu stránku „Historie stahování“ (čte `https://kontrolyaut.cz/api/public/aggregator-runs`); tento chat má k CARS-EU jen čtecí přístup, zadání předáno uživateli.
+
 - [x] Jednorázové dotažení Sauta: chráněný režim po osmi stránkách bez starých kontrol, deset skutečných navazujících dávek (80 stránek, 15 517 načtených, 11 920 nových inzerátů, bez chyb); v databázi 28 478 Sauto inzerátů / 28 390 aktivních, pokračování Škoda 600 000–999 999 Kč, posun 200. V prohlížeči 33 993 aktivních nabídek všech zdrojů; 86 testů prošlo. Pravidelný plán beze změny, opakovatelný režim na publikovaném serveru vyžaduje publikování.
 
 Agregátor autobazarů na /srovnavac (od 26. 12. 2026 veřejný: v menu, patičce, na hlavní stránce, v mapě webu a indexovaný):

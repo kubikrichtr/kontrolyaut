@@ -23,7 +23,7 @@ describe("jednorázové dotažení Sauta", () => {
     const result = await runSautoCatchup(s.db, s.read);
     expect(s.read).toHaveBeenCalledWith(s.source.crawl_offset, 8, expect.any(Number), "www.sauto.cz");
     expect(s.mock.from.mock.calls.every(([table]) => table === "aggregator_sources")).toBe(true);
-    expect(s.mock.rpc).toHaveBeenCalledExactlyOnceWith("aggregator_ingest", { p_source_id: "source", p_rows: [] });
+    expect(s.mock.rpc).toHaveBeenNthCalledWith(1, "aggregator_ingest", { p_source_id: "source", p_rows: [] });
     expect(s.update.eq).toHaveBeenCalledWith("crawl_offset", s.source.crawl_offset);
     expect(result.next.offset).toBe(7000);
   });
@@ -32,6 +32,31 @@ describe("jednorázové dotažení Sauta", () => {
     const s = setup({ message: "write failed" });
     await expect(runSautoCatchup(s.db, s.read)).rejects.toThrow("catchup ingest");
     expect(s.table.update).not.toHaveBeenCalled();
+  });
+
+  it("úspěšnou dávku zapíše do historie běhů s počty a pozicí pokračování", async () => {
+    const s = setup();
+    s.mock.rpc.mockResolvedValueOnce({ data: 5, error: null });
+    await runSautoCatchup(s.db, s.read);
+    expect(s.mock.rpc).toHaveBeenLastCalledWith("aggregator_log_run", {
+      p_source_id: "source", p_touch: false, p_status: expect.stringContaining("Jednorázové dotažení"),
+      p_run: expect.objectContaining({ mode: "sauto-catchup", outcome: "ok", loaded: 0, added: 5, requests: 8, failed_pages: 0, crawl_offset: 100017000, next_position: expect.stringContaining("posun 7000"), started_at: expect.any(String) }),
+    });
+  });
+
+  it("neúspěšnou dávku zapíše do historie jako chybu bez textu databázové chyby", async () => {
+    const s = setup({ message: "tajný detail databáze" });
+    await expect(runSautoCatchup(s.db, s.read)).rejects.toThrow("catchup ingest");
+    const [name, args] = s.mock.rpc.mock.calls.at(-1) ?? [];
+    expect(name).toBe("aggregator_log_run");
+    expect(args.p_run).toMatchObject({ mode: "sauto-catchup", outcome: "failed", crawl_offset: s.source.crawl_offset });
+    expect(args.p_status).not.toContain("tajný");
+  });
+
+  it("výpadek zápisu historie nezruší už uloženou dávku", async () => {
+    const s = setup();
+    s.mock.rpc.mockResolvedValueOnce({ data: 3, error: null }).mockResolvedValueOnce({ data: null, error: { message: "log failed" } });
+    await expect(runSautoCatchup(s.db, s.read)).resolves.toMatchObject({ added: 3 });
   });
 
   it("stejný inzerát z více stránek uloží jen jednou", async () => {
@@ -47,7 +72,7 @@ describe("jednorázové dotažení Sauta", () => {
     const s = setup();
     s.read.mockResolvedValue({ rows: [], cursor: s.source.crawl_offset, requests: 2, coveragePages: 0, failures: 2 });
     await expect(runSautoCatchup(s.db, s.read)).rejects.toThrow("could not read any listings");
-    expect(s.mock.rpc).not.toHaveBeenCalled();
+    expect(s.mock.rpc).toHaveBeenCalledExactlyOnceWith("aggregator_log_run", expect.objectContaining({ p_touch: false, p_status: expect.stringContaining("Sauto neodpovědělo") }));
     expect(s.table.update).not.toHaveBeenCalled();
   });
 

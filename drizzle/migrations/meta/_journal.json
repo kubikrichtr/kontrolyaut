@@ -64,6 +64,13 @@
       "when": 1797766980361,
       "tag": "0008_aggregator_type_prices",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798453456250,
+      "tag": "0009_aggregator_runs_log",
+      "breakpoints": true
     }
   ]
 }

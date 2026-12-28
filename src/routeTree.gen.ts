@@ -25,6 +25,7 @@ import { Route as AuthenticatedKlientRouteImport } from './routes/_authenticated
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
 import { Route as ApiAggregatorPhotoNameRouteImport } from './routes/api/aggregator-photo/$name'
+import { Route as ApiPublicAggregatorRunsRouteImport } from './routes/api/public/aggregator-runs'
 import { Route as ApiPublicAggregatorSyncRouteImport } from './routes/api/public/aggregator-sync'
 
 const IndexRoute = IndexRouteImport.update({
@@ -106,6 +107,11 @@ const ApiAggregatorPhotoNameRoute = ApiAggregatorPhotoNameRouteImport.update({
   path: '/api/aggregator-photo/$name',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicAggregatorRunsRoute = ApiPublicAggregatorRunsRouteImport.update({
+  id: '/api/public/aggregator-runs',
+  path: '/api/public/aggregator-runs',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicAggregatorSyncRoute = ApiPublicAggregatorSyncRouteImport.update({
   id: '/api/public/aggregator-sync',
   path: '/api/public/aggregator-sync',
@@ -128,6 +134,7 @@ export interface FileRoutesByFullPath {
   '/blog/$slug': typeof BlogSlugRoute
   '/blog/': typeof BlogIndexRoute
   '/api/aggregator-photo/$name': typeof ApiAggregatorPhotoNameRoute
+  '/api/public/aggregator-runs': typeof ApiPublicAggregatorRunsRoute
   '/api/public/aggregator-sync': typeof ApiPublicAggregatorSyncRoute
 }
 export interface FileRoutesByTo {
@@ -145,6 +152,7 @@ export interface FileRoutesByTo {
   '/blog/$slug': typeof BlogSlugRoute
   '/blog': typeof BlogIndexRoute
   '/api/aggregator-photo/$name': typeof ApiAggregatorPhotoNameRoute
+  '/api/public/aggregator-runs': typeof ApiPublicAggregatorRunsRoute
   '/api/public/aggregator-sync': typeof ApiPublicAggregatorSyncRoute
 }
 export interface FileRoutesById {
@@ -165,6 +173,7 @@ export interface FileRoutesById {
   '/blog/$slug': typeof BlogSlugRoute
   '/blog/': typeof BlogIndexRoute
   '/api/aggregator-photo/$name': typeof ApiAggregatorPhotoNameRoute
+  '/api/public/aggregator-runs': typeof ApiPublicAggregatorRunsRoute
   '/api/public/aggregator-sync': typeof ApiPublicAggregatorSyncRoute
 }
 export interface FileRouteTypes {
@@ -185,6 +194,7 @@ export interface FileRouteTypes {
     | '/blog/$slug'
     | '/blog/'
     | '/api/aggregator-photo/$name'
+    | '/api/public/aggregator-runs'
     | '/api/public/aggregator-sync'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -202,6 +212,7 @@ export interface FileRouteTypes {
     | '/blog/$slug'
     | '/blog'
     | '/api/aggregator-photo/$name'
+    | '/api/public/aggregator-runs'
     | '/api/public/aggregator-sync'
   id:
     | '__root__'
@@ -221,6 +232,7 @@ export interface FileRouteTypes {
     | '/blog/$slug'
     | '/blog/'
     | '/api/aggregator-photo/$name'
+    | '/api/public/aggregator-runs'
     | '/api/public/aggregator-sync'
   fileRoutesById: FileRoutesById
 }
@@ -238,6 +250,7 @@ export interface RootRouteChildren {
   SrovnavacRoute: typeof SrovnavacRoute
   ZasadyCookiesRoute: typeof ZasadyCookiesRoute
   ApiAggregatorPhotoNameRoute: typeof ApiAggregatorPhotoNameRoute
+  ApiPublicAggregatorRunsRoute: typeof ApiPublicAggregatorRunsRoute
   ApiPublicAggregatorSyncRoute: typeof ApiPublicAggregatorSyncRoute
 }
 
@@ -355,6 +368,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAggregatorPhotoNameRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/aggregator-runs': {
+      id: '/api/public/aggregator-runs'
+      path: '/api/public/aggregator-runs'
+      fullPath: '/api/public/aggregator-runs'
+      preLoaderRoute: typeof ApiPublicAggregatorRunsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/aggregator-sync': {
       id: '/api/public/aggregator-sync'
       path: '/api/public/aggregator-sync'
@@ -402,6 +422,7 @@ const rootRouteChildren: RootRouteChildren = {
   SrovnavacRoute: SrovnavacRoute,
   ZasadyCookiesRoute: ZasadyCookiesRoute,
   ApiAggregatorPhotoNameRoute: ApiAggregatorPhotoNameRoute,
+  ApiPublicAggregatorRunsRoute: ApiPublicAggregatorRunsRoute,
   ApiPublicAggregatorSyncRoute: ApiPublicAggregatorSyncRoute,
 }
 export const routeTree = rootRouteImport

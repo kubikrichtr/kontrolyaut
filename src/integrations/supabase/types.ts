@@ -188,6 +188,84 @@ export type Database = {
           },
         ]
       }
+      aggregator_runs: {
+        Row: {
+          added: number | null
+          checked: number | null
+          crawl_offset: number | null
+          duration_ms: number
+          failed_pages: number | null
+          finished_at: string
+          id: string
+          loaded: number | null
+          message: string
+          mode: string
+          next_position: string | null
+          outcome: string
+          price_changes: number | null
+          removed: number | null
+          requests: number | null
+          source_id: string | null
+          source_kind: string | null
+          source_name: string | null
+          started_at: string
+          unclear: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          added?: number | null
+          checked?: number | null
+          crawl_offset?: number | null
+          duration_ms?: number
+          failed_pages?: number | null
+          finished_at?: string
+          id?: string
+          loaded?: number | null
+          message?: string
+          mode?: string
+          next_position?: string | null
+          outcome: string
+          price_changes?: number | null
+          removed?: number | null
+          requests?: number | null
+          source_id?: string | null
+          source_kind?: string | null
+          source_name?: string | null
+          started_at: string
+          unclear?: number | null
+        }
+        Update: {
+          added?: number | null
+          checked?: number | null
+          crawl_offset?: number | null
+          duration_ms?: number
+          failed_pages?: number | null
+          finished_at?: string
+          id?: string
+          loaded?: number | null
+          message?: string
+          mode?: string
+          next_position?: string | null
+          outcome?: string
+          price_changes?: number | null
+          removed?: number | null
+          requests?: number | null
+          source_id?: string | null
+          source_kind?: string | null
+          source_name?: string | null
+          started_at?: string
+          unclear?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "aggregator_runs_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "aggregator_sources"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       aggregator_sources: {
         Row: {
           active: boolean
@@ -557,6 +635,15 @@ export type Database = {
       aggregator_ingest: {
         Args: { p_rows: Json; p_source_id: string }
         Returns: number
+      }
+      aggregator_log_run: {
+        Args: {
+          p_run: Json
+          p_source_id: string
+          p_status: string
+          p_touch: boolean
+        }
+        Returns: undefined
       }
       aggregator_mark_checked: {
         Args: { p_alive: string[]; p_gone: string[]; p_unknown?: string[] }
