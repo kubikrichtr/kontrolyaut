@@ -46,6 +46,33 @@ const PAGE_URL = "https://kontrolyaut.cz/srovnavac";
 const SEO_TITLE = "Srovnávač ojetých aut: ceny a doba prodeje | KontrolyAut";
 const SEO_DESCRIPTION = "Inzeráty ojetých aut z českých autobazarů na jednom místě. Zdarma zjistíte vývoj ceny, průměrnou cenu typu a dobu prodeje; vybraný vůz prověří nezávislý technik.";
 
+const FAQ_ITEMS = [
+  {
+    question: "Odkud Srovnávač bere inzeráty a jak často se aktualizují?",
+    answer: "Průběžně stahujeme nabídky osobních vozů z českých portálů Sauto.cz, Bazoš.cz, Arval, Sbazar.cz a Annonce.cz. Nové inzeráty přibývají v pravidelných dávkách a u uložených vozů opakovaně ověřujeme cenu i to, zda je inzerát stále v nabídce.",
+  },
+  {
+    question: "Jak se počítá průměrná prodejní cena a doba prodeje?",
+    answer: "Skutečnou zaplacenou cenu inzerát neuvádí, proto průměr a medián za poslední 3 měsíce počítáme z poslední inzerované ceny vozů, které z nabídky zmizely. Doba prodeje vychází ze skutečných dat: od data zveřejnění u zdroje do potvrzeného zmizení inzerátu.",
+  },
+  {
+    question: "Jak poznám, jestli cena vybraného auta odpovídá trhu?",
+    answer: "U každého vozu vidíte historii jeho ceny od prvního načtení včetně zlevnění. Tlačítkem „Průměrná cena typu“ porovnáte cenu s průměrem a mediánem stejné značky, modelu a ročníku a tlačítkem „Podobné vozy“ zobrazíte srovnatelné nabídky.",
+  },
+  {
+    question: "Je používání Srovnávače zdarma?",
+    answer: "Ano, vyhledávání, historie cen i přehled průměrných cen jsou zdarma a bez registrace. Zdarma můžete spustit i AI kontrolu textu inzerátu po zadání e-mailu a souhlasu; samotný text inzerátu se neukládá.",
+  },
+  {
+    question: "Co dělat, když si ve Srovnávači vyberu konkrétní auto?",
+    answer: "Přímo u inzerátu klikněte na „Objednat kontrolu technikem“. Nezávislý technik vůz prohlédne na místě u prodejce a do 24 hodin pošle fotografický protokol s doporučením. Základní cena kontroly je 3 790 Kč včetně DPH + doprava.",
+  },
+  {
+    question: "Zaručuje Srovnávač, že je inzerované auto bez vad?",
+    answer: "Ne. Srovnávač pracuje jen s veřejnými údaji z inzerátů, které neodhalí stočený tachometr, skrytou opravu po havárii ani technické závady. Před zaplacením zálohy nebo podpisem smlouvy proto doporučujeme osobní prověření technikem.",
+  },
+] as const;
+
 export const Route = createFileRoute("/srovnavac")({
   validateSearch: readSearch,
   loaderDeps: ({ search }) => search,
@@ -235,6 +262,17 @@ function AggregatorPage() {
           <a href="/#kontakt" className="btn-primary">Objednat kontrolu vozu</a>
           <a href="/#jak-probiha" className="btn-outline">Jak kontrola probíhá</a>
         </div>
+      </section>
+      <section aria-labelledby="agg-faq-heading" className="mt-12 border-t pt-10">
+        <h2 id="agg-faq-heading" className="text-2xl font-bold tracking-tight">Časté otázky ke Srovnávači</h2>
+        <dl className="mt-6 grid gap-6 md:grid-cols-2">
+          {FAQ_ITEMS.map((item) => (
+            <div key={item.question} className="rounded-2xl border bg-card p-5">
+              <dt className="font-semibold text-foreground">{item.question}</dt>
+              <dd className="mt-2 text-sm leading-relaxed text-muted-foreground">{item.answer}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
       <Dialog open={selectedListing !== null} onOpenChange={(open) => { if (!open) setSelectedListing(null); }}>
         <DialogContent className="max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-3xl overflow-y-auto rounded-2xl">

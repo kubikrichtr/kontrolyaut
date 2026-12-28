@@ -102,6 +102,17 @@ function BlogPost() {
         className="prose prose-slate max-w-none mt-8 text-foreground/90 leading-relaxed prose-headings:font-bold prose-a:text-primary"
         dangerouslySetInnerHTML={{ __html: data.content }}
       />
+
+      <aside aria-labelledby="blog-srovnavac-heading" className="mt-12 rounded-2xl border border-primary/20 bg-primary/5 p-6">
+        <h2 id="blog-srovnavac-heading" className="text-xl font-bold">Hledáte právě ojetý vůz?</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Ve Srovnávači ojetých aut zdarma zjistíte historii ceny inzerátů, průměrnou prodejní cenu vybraného modelu i dobu, za kterou se běžně prodá.
+        </p>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Link to="/srovnavac" className="btn-primary">Otevřít srovnávač aut</Link>
+          <a href="/#kontakt" className="btn-outline">Objednat kontrolu vozu</a>
+        </div>
+      </aside>
     </article>
   );
 }

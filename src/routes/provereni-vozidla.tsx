@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { ShieldCheck, CheckCircle2, Search, Gauge, Wrench, FileCheck, Phone, Car } from "lucide-react";
 import heroWorkshop from "@/assets/hero-workshop.png.asset.json";
 
@@ -192,6 +192,16 @@ function ProvereniVozidlaPage() {
               </li>
             ))}
           </ul>
+
+          <div className="mt-10 rounded-2xl border border-border bg-card p-6">
+            <h3 className="text-lg font-semibold">Ještě vybíráte konkrétní vůz?</h3>
+            <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
+              Než zavoláte prodejci, podívejte se do našeho bezplatného Srovnávače ojetých aut. U každého inzerátu uvidíte historii ceny, průměrnou prodejní cenu stejného modelu i dobu prodeje.
+            </p>
+            <Link to="/srovnavac" className="btn-outline mt-4 inline-flex">
+              Otevřít srovnávač ojetých aut
+            </Link>
+          </div>
         </div>
       </section>
 

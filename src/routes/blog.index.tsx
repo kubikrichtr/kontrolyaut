@@ -97,7 +97,12 @@ function BlogList() {
       <div className="max-w-2xl">
         <span className="text-xs font-semibold tracking-wider uppercase text-primary">Blog</span>
         <h1 className="mt-2 text-4xl md:text-5xl font-bold">Články a rady</h1>
-        <p className="mt-4 text-muted-foreground">Praktické tipy pro každého, kdo kupuje ojetý vůz.</p>
+        <p className="mt-4 text-muted-foreground">
+          Praktické tipy pro každého, kdo kupuje ojetý vůz. Aktuální nabídky a vývoj cen si můžete zdarma ověřit ve{" "}
+          <Link to="/srovnavac" className="font-medium text-primary underline underline-offset-4 hover:opacity-80">
+            Srovnávači ojetých aut
+          </Link>.
+        </p>
       </div>
 
       <div className="mt-8 flex flex-col gap-4">
