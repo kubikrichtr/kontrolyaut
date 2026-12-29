@@ -579,7 +579,7 @@ function fail(step: string, error: { message: string } | null): void {
 }
 
 export type RunLog = {
-  mode?: "scheduled" | "sauto-catchup"; outcome: "ok" | "partial" | "failed" | "idle";
+  mode?: "scheduled" | "sauto-catchup" | "sauto" | "sauto-recheck"; outcome: "ok" | "partial" | "failed" | "idle";
   loaded?: number; added?: number; checked?: number; price_changes?: number; removed?: number; unclear?: number;
   requests?: number; failed_pages?: number; crawl_offset?: number; next_position?: string;
 };
@@ -639,7 +639,60 @@ async function sautoCatchupBatch(db: Db, source: { id: string; url: string; craw
   return { source: source.url, status, loaded: rows.length, added: ingest.data ?? 0, requests: batch.requests, failures: batch.failures, cursor: batch.cursor, next };
 }
 
-export async function runAggregator(db: Db, lane: CrawlLane = "scheduled"): Promise<{ source: string | null; status: string }> {
+/** Shared bounded recheck writer; never moves or stamps the crawl cursor. */
+export async function recheckSourceListings(db: Db, sourceId: string, host: string, check = checkListing) {
+  // Ads whose price keeps still wait longer between checks, so the fixed budget goes to the ones that move.
+  const due = await db.from("aggregator_listings").select("id, url, price_czk, unchanged_checks, brand, model").eq("source_id", sourceId).eq("status", "active")
+    .lte("next_check_at", new Date().toISOString()).order("next_check_at", { ascending: true }).order("id", { ascending: true }).limit(RECHECKS_PER_RUN);
+  fail("recheck read", due.error);
+  const alive: Array<{ id: string; price_czk: number | null; unchanged_checks: number; next_check_at: string }> = [];
+  const gone: string[] = [];
+  // An unclear answer goes to the back of the queue so it cannot block the ads behind it.
+  const unknown: string[] = [];
+  // The host allows only a handful of requests in flight at once.
+  for (let start = 0; start < (due.data ?? []).length; start += 6) {
+    const batch = (due.data ?? []).slice(start, start + 6);
+    const checks = await Promise.all(batch.map((listing) => check(listing.url, host)));
+    batch.forEach((listing, index) => {
+      const check = checks[index];
+      // The ad number now sells another car: the stored one is no longer on offer and must not inherit the new price.
+      if (check?.published === true && check.vehicle && !isSameVehicle(listing, check.vehicle)) gone.push(listing.id);
+      else if (check?.published === true) {
+        const next = nextPriceCheck(listing.price_czk, check.price, listing.unchanged_checks, RECHECK_AFTER_HOURS);
+        alive.push({ id: listing.id, price_czk: check.price, unchanged_checks: next.unchangedChecks, next_check_at: new Date(Date.now() + next.delayHours * 3_600_000).toISOString() });
+      } else (check?.published === false ? gone : unknown).push(listing.id);
+    });
+  }
+  let priceChanges = 0;
+  if (alive.length || gone.length || unknown.length) {
+    const recorded = await db.rpc("aggregator_record_checks", { p_alive: alive, p_gone: gone, p_unknown: unknown });
+    fail("recheck write", recorded.error);
+    priceChanges = recorded.data ?? 0;
+  }
+
+  return { checked: alive.length + gone.length, price_changes: priceChanges, removed: gone.length, unclear: unknown.length, requests: (due.data ?? []).length };
+}
+
+/** Sauto maintenance is independent of catalog ingestion and its last-run timestamp. */
+export async function runSautoRecheck(db: Db, check = checkListing) {
+  const startedAt = new Date().toISOString();
+  const { urls } = await readConfiguredSources();
+  const found = await db.from("aggregator_sources").select("id, url").eq("kind", "sauto").eq("active", true).in("url", urls).limit(1).maybeSingle();
+  fail("recheck source", found.error);
+  const source = found.data;
+  if (!source) return { source: null, status: "Sauto není mezi aktivními zdroji" };
+  try {
+    const counts = await recheckSourceListings(db, source.id, new URL(source.url).hostname, check);
+    const status = `Sauto – ověřování: ověřeno ${counts.checked}, změn ceny ${counts.price_changes}, zmizelo ${counts.removed}, nejasných ${counts.unclear}`;
+    fail("recheck log", await logRun(db, source.id, status, false, startedAt, { mode: "sauto-recheck", outcome: counts.requests ? "ok" : "idle", loaded: 0, added: 0, ...counts }));
+    return { source: source.url, status, ...counts };
+  } catch (error) {
+    await logRun(db, source.id, "Ověřování Sauto se nezdařilo, zkusíme to při dalším běhu", false, startedAt, { mode: "sauto-recheck", outcome: "failed", loaded: 0, added: 0 });
+    throw error;
+  }
+}
+
+export async function runAggregator(db: Db, lane: CrawlLane = "scheduled", readBatch = readSautoBatch): Promise<{ source: string | null; status: string }> {
   const startedAt = new Date().toISOString();
   const { urls, intervalHours, sautoPages } = await readConfiguredSources();
   const exportCode = tipcarsCode(process.env["TIPCARS_EXPORT_CODE"]);
@@ -672,7 +725,7 @@ export async function runAggregator(db: Db, lane: CrawlLane = "scheduled"): Prom
   }
   // The same call stamps the source and appends the run to the history, so logging costs no extra request.
   const finish = async (status: string, run: RunLog = { outcome: "failed" }) => {
-    fail("source status", await logRun(db, source.id, status, true, startedAt, run));
+    fail("source status", await logRun(db, source.id, status, true, startedAt, { ...run, mode: source.kind === "sauto" ? "sauto" : "scheduled" }));
     return { source: source.url, status };
   };
   if (source.kind === "tipcars") {
@@ -695,7 +748,7 @@ export async function runAggregator(db: Db, lane: CrawlLane = "scheduled"): Prom
     let sautoRun: Pick<RunLog, "requests" | "failed_pages" | "next_position"> = {};
     let crawledTargets: string[] = [];
     if (source.kind === "sauto") {
-      const result = await readSautoBatch(source.crawl_offset, sautoPages, currentYear, host);
+      const result = await readBatch(source.crawl_offset, sautoPages, currentYear, host);
       if (!result.rows.length && result.failures) return finish("Zdroj neodpověděl nebo výpis neobsahuje rozpoznané vozy, zkusíme to při dalším běhu", { outcome: "failed", requests: result.requests, failed_pages: result.failures, crawl_offset: source.crawl_offset });
       for (const row of result.rows) rows.set(row.external_id, row);
       nextOffset = result.cursor;
@@ -775,38 +828,13 @@ export async function runAggregator(db: Db, lane: CrawlLane = "scheduled"): Prom
     if (crawledTargets.length) fail("targets update", (await db.from("aggregator_targets").update({ last_crawled_at: new Date().toISOString() }).in("id", crawledTargets)).error);
     if (nextOffset !== null) fail("source cursor", (await db.from("aggregator_sources").update({ crawl_offset: nextOffset }).eq("id", source.id)).error);
 
-    // Ads whose price keeps still wait longer between checks, so the fixed budget goes to the ones that move.
-    const due = await db.from("aggregator_listings").select("id, url, price_czk, unchanged_checks, brand, model").eq("source_id", source.id).eq("status", "active")
-      .lte("next_check_at", new Date().toISOString()).order("next_check_at", { ascending: true }).limit(RECHECKS_PER_RUN);
-    fail("recheck read", due.error);
-    const alive: Array<{ id: string; price_czk: number | null; unchanged_checks: number; next_check_at: string }> = [];
-    const gone: string[] = [];
-    // An unclear answer goes to the back of the queue so it cannot block the ads behind it.
-    const unknown: string[] = [];
-    // The host allows only a handful of requests in flight at once.
-    for (let start = 0; start < (due.data ?? []).length; start += 6) {
-      const batch = (due.data ?? []).slice(start, start + 6);
-      const checks = await Promise.all(batch.map((listing) => checkListing(listing.url, host)));
-      batch.forEach((listing, index) => {
-        const check = checks[index];
-        // The ad number now sells another car: the stored one is no longer on offer and must not inherit the new price.
-        if (check?.published === true && check.vehicle && !isSameVehicle(listing, check.vehicle)) gone.push(listing.id);
-        else if (check?.published === true) {
-          const next = nextPriceCheck(listing.price_czk, check.price, listing.unchanged_checks, RECHECK_AFTER_HOURS);
-          alive.push({ id: listing.id, price_czk: check.price, unchanged_checks: next.unchangedChecks, next_check_at: new Date(Date.now() + next.delayHours * 3_600_000).toISOString() });
-        } else (check?.published === false ? gone : unknown).push(listing.id);
-      });
-    }
-    let priceChanges = 0;
-    if (alive.length || gone.length || unknown.length) {
-      const recorded = await db.rpc("aggregator_record_checks", { p_alive: alive, p_gone: gone, p_unknown: unknown });
-      fail("recheck write", recorded.error);
-      priceChanges = recorded.data ?? 0;
-    }
+    const checks = source.kind === "sauto"
+      ? { checked: 0, price_changes: 0, removed: 0, unclear: 0, requests: 0 }
+      : await recheckSourceListings(db, source.id, host);
 
-    return finish(`Načteno ${rows.size} inzerátů (${ingest.data ?? 0} nových), ověřeno ${alive.length + gone.length}, změn ceny při ověření ${priceChanges}, zmizelo ${gone.length}, nejasných ${unknown.length}${sautoProgress}`, {
-      outcome: sautoRun.failed_pages ? "partial" : "ok", loaded: rows.size, added: ingest.data ?? 0, checked: alive.length + gone.length,
-      price_changes: priceChanges, removed: gone.length, unclear: unknown.length, ...(nextOffset !== null ? { crawl_offset: nextOffset } : {}), ...sautoRun,
+    return finish(`Načteno ${rows.size} inzerátů (${ingest.data ?? 0} nových), ověřeno ${checks.checked}, změn ceny při ověření ${checks.price_changes}, zmizelo ${checks.removed}, nejasných ${checks.unclear}${sautoProgress}`, {
+      outcome: sautoRun.failed_pages ? "partial" : "ok", loaded: rows.size, added: ingest.data ?? 0, checked: checks.checked,
+      price_changes: checks.price_changes, removed: checks.removed, unclear: checks.unclear, ...(nextOffset !== null ? { crawl_offset: nextOffset } : {}), ...sautoRun,
     });
   } catch (error) {
     console.error("aggregator run failed", error);

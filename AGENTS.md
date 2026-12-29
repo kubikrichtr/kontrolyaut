@@ -30,4 +30,4 @@
 
 - The aggregator enforces the minimum listing price in both ingestion and price-recheck SQL writers, deleting below-floor cars without marking them sold; Sauto partitions and fresh search use the matching client-safe floor so cheap segments consume no crawl budget.
 - An ad number can be reused for another car: `aggregator_ingest` (all sources but TipCars) and the Bazoš re-check compare brand and model (`aggregator_same_vehicle` / `isSameVehicle`, unknown values never differ), close the stored car as withdrawn and start the new one with a clean price history, so a rewritten ad never shows a fake discount.
-- Sauto has its own schedule posting `{"mode":"sauto"}` to the sync route, which always crawls Sauto; the hourly lane keeps the interval rule, so it takes Sauto only if that schedule stops, keeping the largest source out of the shared rotation.
+- Sauto ingestion (`mode: sauto`, also the hourly fallback) never rechecks ads; `sauto-recheck` uses the shared bounded writer without stamping crawl progress, so maintenance cannot mask ingestion outages. Modes log separately; other sources retain combined runs.

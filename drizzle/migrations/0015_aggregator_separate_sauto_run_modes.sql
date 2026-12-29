@@ -1,0 +1,2 @@
+ALTER TABLE public.aggregator_runs DROP CONSTRAINT aggregator_runs_mode_check;
+ALTER TABLE public.aggregator_runs ADD CONSTRAINT aggregator_runs_mode_check CHECK (mode IN ('scheduled', 'sauto-catchup', 'sauto', 'sauto-recheck'));
