@@ -2,7 +2,8 @@ import { crawlSautoPages, MIN_LISTING_PRICE_CZK, SAUTO_PAGE_SIZE, sautoSmartPlan
 import { parseHTML } from "linkedom";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import { extractVehicleFacts, knownBrand, nextPriceCheck, parsePriceCzk } from "./aggregator";
+import { extractVehicleFacts, knownBrand, nextPriceCheck, parsePriceCzk, type AggregatorListing } from "./aggregator";
+import { listingPriceWarning } from "./aggregator-price-warning";
 import { CARS_EU_ANON, CARS_EU_URL } from "./settings.server";
 import { PHOTOS_PER_IDLE_RUN, TIPCARS_MIN_INTERVAL_HOURS, TipcarsExportError, runTipcars, storeTipcarsPhotos, tipcarsCode } from "./aggregator-tipcars.server";
 
@@ -799,5 +800,20 @@ export function publicDb(): Db {
       headers.set("apikey", key);
       return fetch(input, { ...init, headers });
     } },
+  });
+}
+
+/** One bounded aggregate for the displayed cards; never load all peer ads into the Worker. */
+export async function enrichListingPriceWarnings(db: Db, listings: AggregatorListing[]): Promise<AggregatorListing[]> {
+  if (!listings.length) return listings;
+  const benchmarks = await db.rpc("aggregator_price_warning_benchmarks", { p_ids: listings.map((listing) => listing.id).slice(0, 27) });
+  if (benchmarks.error) {
+    console.error("aggregator price warning benchmark unavailable");
+    return listings;
+  }
+  const byId = new Map((benchmarks.data ?? []).map((row) => [row.listing_id, { medianPrice: Number(row.median_price), peerCount: Number(row.peer_count) }]));
+  return listings.map((listing) => {
+    const warning = listingPriceWarning(listing, byId.get(listing.id));
+    return warning ? { ...listing, price_warning: warning } : listing;
   });
 }

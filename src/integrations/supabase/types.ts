@@ -665,6 +665,14 @@ export type Database = {
         Args: { p_external_id: string; p_source_id: string; p_url: string }
         Returns: undefined
       }
+      aggregator_price_warning_benchmarks: {
+        Args: { p_ids: string[] }
+        Returns: {
+          listing_id: string
+          median_price: number
+          peer_count: number
+        }[]
+      }
       aggregator_queue_photos: {
         Args: { p_rows: Json; p_source_id: string }
         Returns: undefined

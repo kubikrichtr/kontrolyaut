@@ -177,6 +177,8 @@ export function nextPriceCheck(storedPrice: number | null, readPrice: number | n
   return { unchangedChecks: next, delayHours: baseHours * 2 ** next };
 }
 
+export type ListingPriceWarning = { medianPrice: number; peerCount: number; percentBelow: number };
+
 export type AggregatorListing = {
   id: string;
   url: string;
@@ -206,6 +208,8 @@ export type AggregatorListing = {
   status: string;
   source_name: string;
   price_history: PricePoint[];
+  /** Present only for a sufficiently sampled advertised-price outlier. */
+  price_warning?: ListingPriceWarning;
 };
 
 export type AggregatorOverview = {

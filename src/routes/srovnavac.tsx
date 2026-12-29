@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { createFileRoute, useHydrated, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { queryOptions, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { BarChart3, CalendarDays, Car, ChevronDown, ClipboardCheck, CopyPlus, ExternalLink, Fuel, Gauge, MapPin, Search, Settings2, Sparkles, TrendingDown, X } from "lucide-react";
+import { BarChart3, CalendarDays, Car, ChevronDown, ClipboardCheck, CopyPlus, ExternalLink, Fuel, Gauge, MapPin, Search, Settings2, Sparkles, TrendingDown, TriangleAlert, X } from "lucide-react";
 import { ListingAnalyzer } from "@/components/site/ListingAnalyzer";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -490,6 +490,15 @@ function ListingCard({ listing, now, onAnalyze, onBook, onTypePrices, onSimilar,
         <div className="min-w-0">
           <h3 className="line-clamp-2 break-words font-semibold leading-snug">{listing.title}</h3>
           <p className="mt-2 text-xl font-extrabold text-primary">{listing.price_czk == null ? "Cena v inzerátu" : czk(listing.price_czk)}</p>
+          {listing.price_warning && <details className="mt-2 rounded-lg border border-destructive/30 bg-destructive/5 p-2.5 text-xs" data-testid="price-warning">
+            <summary className="cursor-pointer font-semibold text-destructive"><TriangleAlert className="mr-1 inline h-4 w-4" aria-hidden />Podezřele nízká cena · o {listing.price_warning.percentBelow} % pod mediánem</summary>
+            <div className="mt-2 space-y-2 leading-relaxed text-foreground">
+              <p>Medián {listing.price_warning.peerCount.toLocaleString("cs-CZ")} dalších aktivních nabídek {listing.brand} {listing.model}, ročníky {(listing.year ?? 0) - 2}–{(listing.year ?? 0) + 2}, je {czk(listing.price_warning.medianPrice)}. Jde o nabídkové, ne skutečné prodejní ceny.</p>
+              <p>Nízká cena sama o sobě není důkaz závady ani podvodu. Nájezd, výbava a stav vozu mohou cenu vysvětlit.</p>
+              <p><strong>Co prověřit:</strong> zda cena neplatí jen při financování či bez DPH, poškození a servisní historii. Varováním je požadavek na zálohu před prohlídkou nebo odmítnutí osobní kontroly.</p>
+              <p>Před platbou ověřte VIN a vůz prohlédněte; kontrolu technikem objednáte tlačítkem níže. Chybějící upozornění nezaručuje bezpečnou nabídku.</p>
+            </div>
+          </details>}
           {(drop > 0 || newlyAdded || longOnMarket || listing.removed_at) && <div className="mt-2 flex flex-wrap gap-1.5 text-xs font-semibold">
             {drop > 0 && <span title="Oproti první načtené ceně" className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-primary"><TrendingDown className="h-3.5 w-3.5" aria-hidden />Zlevněno o {czk(drop)}</span>}
             {longOnMarket && <span title="V nabídce alespoň 30 dní" className="rounded-full bg-secondary px-2.5 py-1 text-secondary-foreground">Dlouho v nabídce</span>}

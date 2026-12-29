@@ -92,6 +92,13 @@
       "when": 1798551215331,
       "tag": "0012_aggregator_minimum_price",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798551469000,
+      "tag": "0013_aggregator_price_warning_benchmarks",
+      "breakpoints": true
     }
   ]
 }
