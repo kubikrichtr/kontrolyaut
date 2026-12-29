@@ -1,6 +1,6 @@
 # Roadmap
 
-- [ ] Minimální cena 80 000 Kč: odstranit levnější uložené vozy, chránit importy i aktualizace cen všech zdrojů, zúžit pásma Sauta a ověřit doporučení i výsledky.
+- [x] Minimální cena 80 000 Kč: odstraněno 5 062 levnějších vozů; oba databázové zapisovače odmítají nižší cenu a při poklesu vůz odstraní bez označení jako prodaný. Sauto používá hranici i v nejnovějším výpisu a cenových pásmech. Ověřeno hranicemi 79 999 / 80 000 Kč, poklesem při importu i kontrole, skutečnými výsledky a doporučeními v prohlížeči, a 139 testy. Nabídky bez ceny zůstávají v běžných výsledcích.
 
 - [x] Doporučené vozy: samostatný první řádek až tří aktivních aut podle značky a modelu, nezávisle na ostatních filtrech; dva nejlevnější a výrazné zlevnění z celé kategorie. Testy a prohlížeč ověřily skutečné ceny, ignorování cenového filtru, stránkování, porovnání, otevření objednávky bez odeslání, prázdnou kategorii a telefon.
 

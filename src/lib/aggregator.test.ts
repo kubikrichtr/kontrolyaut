@@ -40,7 +40,8 @@ describe("agregátor – Sauto", () => {
     expect(filtered).toContain("price_from=300000");
     expect(filtered).toContain("price_to=599999");
     expect(filtered).toContain("limit=200");
-    expect(sautoSearchUrl("www.sauto.cz", 0)).not.toContain("price_from");
+    expect(sautoSearchUrl("www.sauto.cz", 0)).toContain("price_from=80000");
+    expect(sautoSearchUrl("www.sauto.cz", 0, { from: 10000, to: 99999 })).toContain("price_from=80000");
     expect(() => sautoSearchUrl("www.sauto.cz", 10_000)).toThrow();
     expect(() => sautoSearchUrl("evil.test", 0)).toThrow();
   });

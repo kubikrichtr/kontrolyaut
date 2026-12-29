@@ -2,20 +2,24 @@ import { describe, expect, it, vi } from "vitest";
 import { crawlSautoPages, nextSautoSmartCursor, SAUTO_SEGMENTS, sautoSmartPlan } from "./aggregator-sauto";
 
 describe("Sauto – chytré dělení", () => {
+  it("všechna pásma začínají nejméně na 80 000 Kč a starý kurzor restartuje bezpečně", () => {
+    expect(SAUTO_SEGMENTS.every((band) => band.from !== null && band.from >= 80_000)).toBe(true);
+    expect(sautoSmartPlan(100_015_600)).toMatchObject({ offset: 0, band: { from: 80_000 } });
+  });
   it("začíná hlavní značkou a kombinací ceny, starý kurzor bezpečně převede", () => {
     for (const old of [0, 10_000, 201_600]) {
-      expect(sautoSmartPlan(old)).toMatchObject({ offset: 0, band: { brand: "skoda", from: null, to: 299_999 } });
+      expect(sautoSmartPlan(old)).toMatchObject({ offset: 0, band: { brand: "skoda", from: 80_000, to: 299_999 } });
     }
     expect(sautoSmartPlan(nextSautoSmartCursor(0, 7_982))).toMatchObject({ offset: 200, band: { brand: "skoda", to: 299_999 } });
     expect(SAUTO_SEGMENTS.slice(0, 4).every((p) => p.brand === "skoda")).toBe(true);
-    expect(SAUTO_SEGMENTS.slice(-25).every((p) => p.brand === null)).toBe(true);
+    expect(SAUTO_SEGMENTS.slice(-23).every((p) => p.brand === null)).toBe(true);
   });
 
   it("husté pásmo rozděluje bez mezery a po obou polovinách pokračuje dalším pásmem", () => {
     const left = nextSautoSmartCursor(0, 10_800);
-    expect(sautoSmartPlan(left)).toMatchObject({ offset: 0, band: { brand: "skoda", from: null, to: 149_999 } });
+    expect(sautoSmartPlan(left)).toMatchObject({ offset: 0, band: { brand: "skoda", from: 80_000, to: 189_999 } });
     const right = nextSautoSmartCursor(left, 100);
-    expect(sautoSmartPlan(right)).toMatchObject({ offset: 0, band: { brand: "skoda", from: 150_000, to: 299_999 } });
+    expect(sautoSmartPlan(right)).toMatchObject({ offset: 0, band: { brand: "skoda", from: 190_000, to: 299_999 } });
     expect(sautoSmartPlan(nextSautoSmartCursor(right, 100))).toMatchObject({ offset: 0, band: { brand: "skoda", from: 300_000, to: 599_999 } });
   });
 
@@ -23,8 +27,8 @@ describe("Sauto – chytré dělení", () => {
     const left = nextSautoSmartCursor(0, 20_000);
     const innerLeft = nextSautoSmartCursor(left, 10_000);
     const innerRight = nextSautoSmartCursor(innerLeft, 0);
-    expect(sautoSmartPlan(innerRight).band).toMatchObject({ from: 75_000, to: 149_999 });
-    expect(sautoSmartPlan(nextSautoSmartCursor(innerRight, 0)).band).toMatchObject({ from: 150_000, to: 299_999 });
+    expect(sautoSmartPlan(innerRight).band).toMatchObject({ from: 135_000, to: 189_999 });
+    expect(sautoSmartPlan(nextSautoSmartCursor(innerRight, 0)).band).toMatchObject({ from: 190_000, to: 299_999 });
     let cursor = sautoSmartPlan(0).cursor;
     for (let i = 0; i < 3; i++) cursor = nextSautoSmartCursor(cursor, 0);
     const openLeft = nextSautoSmartCursor(cursor, 10_000);

@@ -7,14 +7,14 @@ afterEach(() => vi.unstubAllGlobals());
 describe("jednorázové dotažení Sauta", () => {
   function setup(ingestError: { message: string } | null = null, saved = true) {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify([{ key: "aggregator_sources", value: "https://www.sauto.cz/" }]))));
-    const source = { id: "source", url: "https://www.sauto.cz/", crawl_offset: 100015600 };
+    const source = { id: "source", url: "https://www.sauto.cz/", crawl_offset: 1000015600 };
     const query = { select: vi.fn(), eq: vi.fn(), in: vi.fn(), limit: vi.fn(), maybeSingle: vi.fn().mockResolvedValue({ data: source, error: null }) };
     for (const key of ["select", "eq", "in", "limit"] as const) query[key].mockReturnValue(query);
     const update = { eq: vi.fn(), select: vi.fn().mockResolvedValue({ data: saved ? [{ id: source.id }] : [], error: null }) };
     update.eq.mockReturnValue(update);
     const table = { ...query, update: vi.fn().mockReturnValue(update) };
     const db = { from: vi.fn().mockReturnValue(table), rpc: vi.fn().mockResolvedValue({ data: 0, error: ingestError }) };
-    const read = vi.fn().mockResolvedValue({ rows: [], cursor: sautoSmartPlan(100017000).cursor, requests: 8, coveragePages: 7, failures: 0 });
+    const read = vi.fn().mockResolvedValue({ rows: [], cursor: sautoSmartPlan(1000017000).cursor, requests: 8, coveragePages: 7, failures: 0 });
     return { db: db as unknown as Parameters<typeof runSautoCatchup>[0], mock: db, table, update, read, source };
   }
 
@@ -40,7 +40,7 @@ describe("jednorázové dotažení Sauta", () => {
     await runSautoCatchup(s.db, s.read);
     expect(s.mock.rpc).toHaveBeenLastCalledWith("aggregator_log_run", {
       p_source_id: "source", p_touch: false, p_status: expect.stringContaining("Jednorázové dotažení"),
-      p_run: expect.objectContaining({ mode: "sauto-catchup", outcome: "ok", loaded: 0, added: 5, requests: 8, failed_pages: 0, crawl_offset: 100017000, next_position: expect.stringContaining("posun 7000"), started_at: expect.any(String) }),
+      p_run: expect.objectContaining({ mode: "sauto-catchup", outcome: "ok", loaded: 0, added: 5, requests: 8, failed_pages: 0, crawl_offset: 1000017000, next_position: expect.stringContaining("posun 7000"), started_at: expect.any(String) }),
     });
   });
 
@@ -62,7 +62,7 @@ describe("jednorázové dotažení Sauta", () => {
   it("stejný inzerát z více stránek uloží jen jednou", async () => {
     const s = setup();
     const car = { external_id: "123", url: "https://www.sauto.cz/osobni/detail/skoda/octavia/123", title: "Škoda Octavia", snippet: "", image_url: null, brand: "Škoda", model: "Octavia", year: 2022, mileage_km: 50000, fuel: "benzín", transmission: null, power_kw: null, price_czk: 400000, locality: null, postal_code: null, posted_on: null };
-    s.read.mockResolvedValue({ rows: [car, car], cursor: 100017000, requests: 8, coveragePages: 7, failures: 0 });
+    s.read.mockResolvedValue({ rows: [car, car], cursor: 1000017000, requests: 8, coveragePages: 7, failures: 0 });
     const result = await runSautoCatchup(s.db, s.read);
     expect(result.loaded).toBe(1);
     expect(s.mock.rpc).toHaveBeenCalledWith("aggregator_ingest", { p_source_id: "source", p_rows: [car] });

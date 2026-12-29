@@ -1,4 +1,4 @@
-import { crawlSautoPages, SAUTO_PAGE_SIZE, sautoSmartPlan, type SautoPriceBand } from "./aggregator-sauto";
+import { crawlSautoPages, MIN_LISTING_PRICE_CZK, SAUTO_PAGE_SIZE, sautoSmartPlan, type SautoPriceBand } from "./aggregator-sauto";
 import { parseHTML } from "linkedom";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
@@ -421,7 +421,7 @@ export function sautoSearchUrl(host: string, offset: number, band?: SautoPriceBa
   const pageOffset = Math.trunc(offset);
   if (!Number.isFinite(pageOffset) || pageOffset < 0 || pageOffset > 9_800) throw new Error("Sauto offset outside the public limit");
   const params = new URLSearchParams({ category_id: "838", limit: String(SAUTO_PAGE_SIZE), offset: String(pageOffset), sort: "-create_date" });
-  if (band?.from !== null && band?.from !== undefined) params.set("price_from", String(band.from));
+  params.set("price_from", String(Math.max(MIN_LISTING_PRICE_CZK, band?.from ?? MIN_LISTING_PRICE_CZK)));
   if (band?.to !== null && band?.to !== undefined) params.set("price_to", String(band.to));
   if (band?.brand) params.set("manufacturer_model_seo", band.brand);
   return `https://${host}/api/v1/items/search?${params.toString()}`;

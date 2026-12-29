@@ -85,6 +85,13 @@
       "when": 1798489442805,
       "tag": "0011_aggregator_recommendation_candidates",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798551215331,
+      "tag": "0012_aggregator_minimum_price",
+      "breakpoints": true
     }
   ]
 }

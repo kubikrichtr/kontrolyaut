@@ -1,7 +1,8 @@
 /** Versioned integer cursor: segment + binary price subdivision + local offset. */
-const VERSION = 100_000_000;
+const VERSION = 1_000_000_000;
 const SEGMENT_STRIDE = 10_000_000;
 const NODE_STRIDE = 10_000;
+export const MIN_LISTING_PRICE_CZK = 80_000;
 export const SAUTO_PAGE_SIZE = 200;
 export const SAUTO_SPLIT_THRESHOLD = 9_500;
 export type SautoPriceBand = { from: number | null; to: number | null };
@@ -9,9 +10,7 @@ export type SautoSegment = SautoPriceBand & { brand: string | null };
 export const SAUTO_PRIORITY_BRANDS = ["skoda", "volkswagen", "ford", "hyundai", "audi", "bmw", "mercedes-benz", "kia", "toyota", "peugeot"];
 
 export const SAUTO_PRICE_BANDS: SautoPriceBand[] = [
-  { from: null, to: 29_999 },
-  { from: 30_000, to: 59_999 },
-  { from: 60_000, to: 89_999 },
+  { from: MIN_LISTING_PRICE_CZK, to: 89_999 },
   { from: 90_000, to: 119_999 },
   { from: 120_000, to: 149_999 },
   { from: 150_000, to: 179_999 },
@@ -38,7 +37,7 @@ export const SAUTO_PRICE_BANDS: SautoPriceBand[] = [
 
 
 const PRIORITY_BANDS: SautoPriceBand[] = [
-  { from: null, to: 299_999 }, { from: 300_000, to: 599_999 },
+  { from: MIN_LISTING_PRICE_CZK, to: 299_999 }, { from: 300_000, to: 599_999 },
   { from: 600_000, to: 999_999 }, { from: 1_000_000, to: null },
 ];
 // Broad priority partitions fill pages; the general pass covers every other make too.
@@ -49,7 +48,7 @@ export const SAUTO_SEGMENTS: SautoSegment[] = [
 type Position = { segment: number; node: number; offset: number };
 function encode(p: Position): number { return VERSION + p.segment * SEGMENT_STRIDE + p.node * NODE_STRIDE + p.offset; }
 function decode(cursor: number): Position {
-  // Old price-only positions restart the priority queue once; stored cars are not removed.
+  // A new minimum-price partition restarts older cursors once; eligible stored cars stay intact.
   if (!Number.isSafeInteger(cursor) || cursor < VERSION) return { segment: 0, node: 1, offset: 0 };
   const value = cursor - VERSION;
   const segment = Math.floor(value / SEGMENT_STRIDE);

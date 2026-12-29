@@ -18,6 +18,7 @@ import { activeFilters, ADVANCED_FILTERS, clearFilters, removeFilter, type Searc
 import { canCompare, MAX_COMPARISON_CARS, toggleComparison } from "@/lib/aggregator-comparison";
 import { listingCardHighlights } from "@/lib/aggregator-card";
 import { recommendationCategory } from "@/lib/aggregator-recommendations";
+import { MIN_LISTING_PRICE_CZK } from "@/lib/aggregator-sauto";
 
 const TEXT_KEYS = ["q", "brand", "model", "fuel", "transmission", "status", "sort"] as const;
 const NUMBER_KEYS = ["yearFrom", "yearTo", "priceFrom", "priceTo", "kmFrom", "kmTo", "powerFrom", "powerTo", "page"] as const;
@@ -199,6 +200,7 @@ function AggregatorPage() {
       </section>
       <p className="mt-3 text-xs text-muted-foreground">Po výběru značky a modelu se průměr i medián přepočítají jen za vybraný typ vozu. Doba prodeje se počítá ze skutečných dat: od data zveřejnění, které uvádí inzerát, do jeho zmizení ze zdrojového webu. Zmizení zjišťujeme opakovanou kontrolou, proto u každého vozu uvádíme, mezi kterými dvěma kontrolami k němu došlo. Zaplacenou cenu inzerát neuvádí.</p>
 
+      <p className="mt-6 text-sm text-muted-foreground">Do Srovnávače načítáme vozy od {MIN_LISTING_PRICE_CZK.toLocaleString("cs-CZ")} Kč. Nabídky bez uvedené ceny mohou zůstat v běžných výsledcích.</p>
       <AggregatorFilters key={JSON.stringify(search)} search={search} brands={brands} facets={overview.facets} onApply={(next) => { void navigate({ to: ".", search: () => next }); }} />
 
       <section aria-labelledby="agg-recommendations-heading" className="mt-8 rounded-2xl border border-primary/20 bg-primary/5 p-4 sm:p-6">
