@@ -17,6 +17,7 @@ import { getAggregatorOverview, getAggregatorRecommendations, getAggregatorTypeP
 import { activeFilters, ADVANCED_FILTERS, clearFilters, removeFilter, type SearchState } from "@/lib/aggregator-filters";
 import { canCompare, MAX_COMPARISON_CARS, toggleComparison } from "@/lib/aggregator-comparison";
 import { listingCardHighlights } from "@/lib/aggregator-card";
+import { listingPreviewPhotos } from "@/lib/aggregator-annonce-photo";
 import { recommendationCategory } from "@/lib/aggregator-recommendations";
 import { MIN_LISTING_PRICE_CZK } from "@/lib/aggregator-sauto";
 
@@ -472,7 +473,9 @@ function Pick({ label, value, onChange, options, all, labels, disabled }: { labe
 
 function ListingCard({ listing, now, onAnalyze, onBook, onTypePrices, onSimilar, comparisonSelected, comparisonFull, onCompare, recommendation }: { listing: AggregatorListing; now: Date; onAnalyze: () => void; onBook: () => void; onTypePrices: () => void; onSimilar: () => void; comparisonSelected: boolean; comparisonFull: boolean; onCompare: () => void; recommendation?: string }) {
   const hydrated = useHydrated();
-  const [failedImage, setFailedImage] = useState<string | null>(null);
+  const [failedImages, setFailedImages] = useState<string[]>([]);
+  const imageUrl = listingPreviewPhotos(listing.image_url).find((url) => !failedImages.includes(url));
+  const failImage = () => { if (imageUrl) setFailedImages((failed) => failed.includes(imageUrl) ? failed : [...failed, imageUrl]); };
   const days = daysOnMarket(listing, now);
   const window = removalWindowDays(listing);
   const steps = priceTimeline(listing.price_history);
@@ -480,8 +483,8 @@ function ListingCard({ listing, now, onAnalyze, onBook, onTypePrices, onSimilar,
   return (
     <li className="flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-sm">
       <div className="relative aspect-[16/9] w-full overflow-hidden bg-muted" data-testid="agg-photo">
-        {listing.image_url && failedImage !== listing.image_url
-          ? <img ref={(image) => { if (image?.complete && image.naturalWidth === 0) setFailedImage(listing.image_url); }} src={listing.image_url} alt={`Fotografie vozu ${listing.title}`} width={480} height={360} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailedImage(listing.image_url)} className="h-full w-full object-cover" />
+        {imageUrl
+          ? <img ref={(image) => { if (image?.complete && image.naturalWidth === 0) failImage(); }} src={imageUrl} alt={`Fotografie vozu ${listing.title}`} width={480} height={360} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={failImage} className="h-full w-full object-cover" />
           : <div className="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground"><Car className="h-10 w-10" aria-hidden /><span className="text-sm">Fotografie není dostupná</span></div>}
         <Button type="button" size="sm" variant={comparisonSelected ? "default" : "secondary"} className="absolute right-3 top-3 shadow-sm" aria-pressed={comparisonSelected} aria-label={`Porovnat: ${listing.title}`} disabled={!hydrated || (comparisonFull && !comparisonSelected)} onClick={onCompare}>{comparisonSelected ? "Vybráno · odebrat" : "Porovnat"}</Button>
       </div>

@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Kvalitnější náhledy Annonce: karty používají originál stejné přílohy (ověřeno až 1 180 × 885 místo 141 × 106), při výpadku původní náhled a pak běžný stav bez fotografie. Ostatní zdroje i ukládání beze změny. Čtyři testy a pět kontrol v prohlížeči ověřily rozměry, tablet, telefon a oba chybové stavy; celá sada testů prošla.
+
 - [x] Varování na podezřele nízkou cenu: alespoň 30 % pod mediánem nejméně pěti dalších aktivních nabídek stejné značky a modelu v ročnících ±2 roky; dávkový souhrn bez ukládání. Běžné i doporučené karty mají rozbalovací vysvětlení a varovné signály bez tvrzení o podvodu. Šest testů pravidel a šest kontrol v prohlížeči ověřilo skutečný medián, obě řady karet, běžnou cenu bez označení, rozbalení a telefon; všechny testy prošly.
 
 - [x] Minimální cena 80 000 Kč: odstraněno 5 062 levnějších vozů; oba databázové zapisovače odmítají nižší cenu a při poklesu vůz odstraní bez označení jako prodaný. Sauto používá hranici i v nejnovějším výpisu a cenových pásmech. Ověřeno hranicemi 79 999 / 80 000 Kč, poklesem při importu i kontrole, skutečnými výsledky a doporučeními v prohlížeči, a 139 testy. Nabídky bez ceny zůstávají v běžných výsledcích.
