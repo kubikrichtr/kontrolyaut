@@ -1,5 +1,7 @@
 # Roadmap
 
+- [ ] Minimální cena 80 000 Kč: odstranit levnější uložené vozy, chránit importy i aktualizace cen všech zdrojů, zúžit pásma Sauta a ověřit doporučení i výsledky.
+
 - [x] Doporučené vozy: samostatný první řádek až tří aktivních aut podle značky a modelu, nezávisle na ostatních filtrech; dva nejlevnější a výrazné zlevnění z celé kategorie. Testy a prohlížeč ověřily skutečné ceny, ignorování cenového filtru, stránkování, porovnání, otevření objednávky bez odeslání, prázdnou kategorii a telefon.
 
 - [x] Zkrátit karty Srovnávače: výrazné štítky, rozbalovací historie a další možnosti; testy štítků a prohlížeč ověřily historii, AI dialog, porovnání, otevření objednávky bez odeslání, tablet a telefon.
