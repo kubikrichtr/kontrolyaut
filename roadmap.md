@@ -55,3 +55,5 @@ Agregátor autobazarů na /srovnavac (od 26. 12. 2026 veřejný: v menu, patičc
 - [ ] Aktivovat Annonce přidáním https://www.annonce.cz/auto-moto.html do sdíleného seznamu zdrojů v CARS-EU a publikováním; čeká na úpravu seznamu v projektu CARS-EU.
 
 - [x] Chytré dělení Sauta: hlavní značky × široká cenová pásma, automatické zúžení hustých pásem, doplňkový průchod všemi značkami a využití zbytku dávky po konci pásma; testy a skutečné čtení 8 stránek (1 580 různých inzerátů, pokračování Škoda do 299 999 Kč na posunu 1 400). Ostré načítání novým postupem začne po publikování; četnost spouštění a 30 opakovaných kontrol zůstávají beze změny.
+
+- [x] Přepsané inzeráty (jiné auto pod stejným číslem): kontrola shody značky a modelu při ověřování Bazoše i při načítání výpisů; původní vůz se uzavře jako stažený, nový začíná s čistou historií cen. Vyčištěna Kia Sorento č. 227334631 a 12 dalších přepsaných nabídek z Bazoše. Kontrola při ověřování poběží na ostrém webu po publikování.

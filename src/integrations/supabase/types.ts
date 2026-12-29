@@ -721,6 +721,15 @@ export type Database = {
         Args: { p_alive: Json; p_gone: string[]; p_unknown: string[] }
         Returns: number
       }
+      aggregator_same_vehicle: {
+        Args: {
+          a_brand: string
+          a_model: string
+          b_brand: string
+          b_model: string
+        }
+        Returns: boolean
+      }
       aggregator_snapshot_types: {
         Args: Record<PropertyKey, never>
         Returns: number

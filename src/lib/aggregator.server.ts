@@ -2,7 +2,7 @@ import { crawlSautoPages, MIN_LISTING_PRICE_CZK, SAUTO_PAGE_SIZE, sautoSmartPlan
 import { parseHTML } from "linkedom";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import { extractVehicleFacts, knownBrand, nextPriceCheck, parsePriceCzk, type AggregatorListing } from "./aggregator";
+import { extractVehicleFacts, isSameVehicle, knownBrand, nextPriceCheck, parsePriceCzk, type AggregatorListing, type VehicleIdentity } from "./aggregator";
 import { listingPriceWarning } from "./aggregator-price-warning";
 import { CARS_EU_ANON, CARS_EU_URL } from "./settings.server";
 import { PHOTOS_PER_IDLE_RUN, TIPCARS_MIN_INTERVAL_HOURS, TipcarsExportError, runTipcars, storeTipcarsPhotos, tipcarsCode } from "./aggregator-tipcars.server";
@@ -470,7 +470,20 @@ export function parseBazosDetailPrice(html: string): number | null {
   return match?.[1] ? parsePriceCzk(match[1]) : null;
 }
 
-export type ListingCheck = { published: boolean | null; price: number | null };
+/** The car a Bazoš ad page shows now: the brand rubric from its breadcrumb and the model named in its heading. */
+export function parseBazosDetailVehicle(html: string, currentYear: number): VehicleIdentity | null {
+  const heading = /<title>([^<]*)<\/title>/.exec(html)?.[1] ?? "";
+  const end = heading.lastIndexOf(" - ");
+  const title = clean(end > 0 ? heading.slice(0, end) : "");
+  const rubric = /<div class="drobky">[\s\S]{0,400}?<a href="https:\/\/auto\.bazos\.cz\/[a-z0-9]+\/"[^>]*>([^<]+)<\/a>/.exec(html)?.[1];
+  if (!title || !rubric) return null;
+  const name = clean(rubric);
+  const brand = /ostatní/i.test(name) ? null : name;
+  return { brand, model: extractVehicleFacts(brand, title, "", currentYear).model };
+}
+
+/** `vehicle` is set only where the source can swap the car under an unchanged ad number. */
+export type ListingCheck = { published: boolean | null; price: number | null; vehicle?: VehicleIdentity };
 
 /** One request per ad answers both questions: is it still on offer, and for how much. A price we cannot read stays null. */
 export async function checkListing(url: string, host: string): Promise<ListingCheck> {
@@ -509,8 +522,13 @@ export async function checkListing(url: string, host: string): Promise<ListingCh
     if (status === 200 && (kind === "bazos" || kind === "arval")) {
       let price: number | null = null;
       // The answer alone proves the ad is on offer; an unreadable page only leaves the price unknown.
-      if (response.body) try { const page = await readBounded(response.body); price = kind === "arval" ? parseArvalDetailPrice(page) : parseBazosDetailPrice(page); } catch { /* Keep the last known price. */ }
-      return { published: true, price };
+      let vehicle: VehicleIdentity | null = null;
+      if (response.body) try {
+        const page = await readBounded(response.body);
+        price = kind === "arval" ? parseArvalDetailPrice(page) : parseBazosDetailPrice(page);
+        if (kind === "bazos") vehicle = parseBazosDetailVehicle(page, new Date().getFullYear());
+      } catch { /* Keep the last known price. */ }
+      return vehicle ? { published: true, price, vehicle } : { published: true, price };
     }
     await response.body?.cancel();
     if (status === 410 || (status === 404 && kind !== "bazos")) return none(false);
@@ -746,7 +764,7 @@ export async function runAggregator(db: Db): Promise<{ source: string | null; st
     if (nextOffset !== null) fail("source cursor", (await db.from("aggregator_sources").update({ crawl_offset: nextOffset }).eq("id", source.id)).error);
 
     // Ads whose price keeps still wait longer between checks, so the fixed budget goes to the ones that move.
-    const due = await db.from("aggregator_listings").select("id, url, price_czk, unchanged_checks").eq("source_id", source.id).eq("status", "active")
+    const due = await db.from("aggregator_listings").select("id, url, price_czk, unchanged_checks, brand, model").eq("source_id", source.id).eq("status", "active")
       .lte("next_check_at", new Date().toISOString()).order("next_check_at", { ascending: true }).limit(RECHECKS_PER_RUN);
     fail("recheck read", due.error);
     const alive: Array<{ id: string; price_czk: number | null; unchanged_checks: number; next_check_at: string }> = [];
@@ -759,7 +777,9 @@ export async function runAggregator(db: Db): Promise<{ source: string | null; st
       const checks = await Promise.all(batch.map((listing) => checkListing(listing.url, host)));
       batch.forEach((listing, index) => {
         const check = checks[index];
-        if (check?.published === true) {
+        // The ad number now sells another car: the stored one is no longer on offer and must not inherit the new price.
+        if (check?.published === true && check.vehicle && !isSameVehicle(listing, check.vehicle)) gone.push(listing.id);
+        else if (check?.published === true) {
           const next = nextPriceCheck(listing.price_czk, check.price, listing.unchanged_checks, RECHECK_AFTER_HOURS);
           alive.push({ id: listing.id, price_czk: check.price, unchanged_checks: next.unchangedChecks, next_check_at: new Date(Date.now() + next.delayHours * 3_600_000).toISOString() });
         } else (check?.published === false ? gone : unknown).push(listing.id);

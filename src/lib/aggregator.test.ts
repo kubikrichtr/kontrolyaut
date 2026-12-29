@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { aggregatorSearchSchema, knownBrand, similarSearch, typeBenchmark, priceDifferencePercent, toTypePrices, nextPriceCheck, daysOnMarket, extractVehicleFacts, formatDays, parsePriceCzk, priceTimeline, removalWindowDays, toAggregatorStats } from "./aggregator";
+import { aggregatorSearchSchema, isSameVehicle, knownBrand, similarSearch, typeBenchmark, priceDifferencePercent, toTypePrices, nextPriceCheck, daysOnMarket, extractVehicleFacts, formatDays, parsePriceCzk, priceTimeline, removalWindowDays, toAggregatorStats } from "./aggregator";
 import { parseSbazarListings, parseSbazarDetail, sbazarPageUrl, nextSbazarCursor, parseArvalListings, arvalPages, nextArvalPage, parseArvalDetailPrice, parseSautoPageCount, sautoSearchUrl, readConfiguredSources, parseCrawlInterval, sourceIsDue, canCrawlSource, RECHECKS_PER_RUN, RECHECK_AFTER_HOURS, isListingPublished, checkListing, parseBazosDetailPrice, parseBazosCategories, parseBazosListings, parseSautoListings, parseSourceList, sourceKind } from "./aggregator.server";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -202,6 +202,19 @@ describe("agregátor – zdroje a doba v nabídce", () => {
 <div class="inzeratycena"><b><span translate="no">  294 999 Kč</span></b></div>`;
     fetchMock.mockResolvedValueOnce(new Response(detail, { status: 200 }));
     expect(await checkListing("https://auto.bazos.cz/inzerat/227828196/x.php", "auto.bazos.cz")).toEqual({ published: true, price: 69999 });
+    const rewritten = `<title>ŠKODA OCTAVIA III COMBI 1.6TDI 81kw, r.v.2016, AMBITION - Zlín | Bazoš.cz</title>
+<div class="drobky"><a href="https://www.bazos.cz/" title="Inzerce Bazoš">Hlavní stránka</a>  > <a href="https://auto.bazos.cz/">Auto</a> > <a href="https://auto.bazos.cz/skoda/">Škoda</a> > <b>Inzerát č. 227334631</b></div>${detail}`;
+    fetchMock.mockResolvedValueOnce(new Response(rewritten, { status: 200 }));
+    const check = await checkListing("https://auto.bazos.cz/inzerat/227334631/kia-sorento.php", "auto.bazos.cz");
+    expect(check).toEqual({ published: true, price: 69999, vehicle: { brand: "Škoda", model: "Octavia" } });
+    // Přepsaný inzerát: pod číslem Kie Sorento je teď Škoda Octavia.
+    expect(isSameVehicle({ brand: "Kia", model: "Sorento" }, check.vehicle!)).toBe(false);
+    expect(isSameVehicle({ brand: "Škoda", model: "Octavia" }, check.vehicle!)).toBe(true);
+    expect(isSameVehicle({ brand: "Škoda", model: "Kodiaq" }, check.vehicle!)).toBe(false);
+    // Neznámá značka nebo model nikdy neznamená jiné auto.
+    expect(isSameVehicle({ brand: "Škoda", model: null }, check.vehicle!)).toBe(true);
+    expect(isSameVehicle({ brand: null, model: null }, check.vehicle!)).toBe(true);
+    expect(isSameVehicle({ brand: "skoda", model: "OCTAVIA" }, check.vehicle!)).toBe(true);
     expect(parseBazosDetailPrice(`<div class="inzeratycena"><b><span translate="no">  294 999 Kč</span></b></div>`)).toBeNull();
     expect(parseBazosDetailPrice(`<td>Cena:</td><td><b><span translate="no">Dohodou</span></b></td>`)).toBeNull();
   });

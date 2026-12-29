@@ -83,6 +83,14 @@ export function knownBrand(title: string): string | null {
   return alias ? (BRAND_ALIASES[alias] ?? null) : null;
 }
 
+export type VehicleIdentity = { brand: string | null; model: string | null };
+
+/** False only when both sides name a brand or a model and they differ; an unknown side never counts as another car. Mirrors aggregator_same_vehicle in the database. */
+export function isSameVehicle(stored: VehicleIdentity, current: VehicleIdentity): boolean {
+  const differs = (a: string | null, b: string | null) => Boolean(a && b && fold(a) !== fold(b));
+  return !differs(stored.brand, current.brand) && !differs(stored.model, current.model);
+}
+
 /** Reads basic vehicle parameters from free listing text; unknown values stay null rather than guessed. */
 export function extractVehicleFacts(brand: string | null, title: string, snippet: string, currentYear: number): VehicleFacts {
   const text = `${title}\n${snippet}`;
