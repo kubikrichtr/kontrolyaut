@@ -33,9 +33,14 @@ describe("objednávka kontroly ze srovnávače", () => {
   it("předá vůz, odkaz na inzerát a označí srovnávač jako zdroj poptávky", () => {
     expect(aggregatorBookingVehicle({ ...listing, locality: "Praha" })).toEqual({
       carName: "Škoda Octavia",
+      city: "Praha",
       carUrl: "https://auto.bazos.cz/inzerat/123/test.php",
       summary: "Objednáno ze srovnávače: Škoda Octavia (179 900 Kč, rok 2017, 98 000 km, Praha, Bazoš)",
     });
+  });
+  it("předvyplní lokalitu bez vymyšleného města nebo PSČ", () => {
+    expect(aggregatorBookingVehicle({ ...listing, locality: "Hradec Králové" }).city).toBe("Hradec Králové");
+    expect(aggregatorBookingVehicle(listing).city).toBe("");
   });
   it("adresu úvodní stránky zdroje jako odkaz na inzerát nepředvyplní", () => {
     expect(aggregatorBookingVehicle({ ...listing, url: "https://www.tipcars.com/" }).carUrl).toBe("");

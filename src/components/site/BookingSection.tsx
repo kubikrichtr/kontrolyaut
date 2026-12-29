@@ -25,6 +25,7 @@ import {
   getPricingSettings,
   type CitySuggestion,
 } from "@/lib/geo.functions";
+import { bookingQuote } from "@/lib/booking-quote";
 import { toast } from "sonner";
 import { useBlockedDates } from "@/hooks/useBlockedDates";
 
@@ -82,10 +83,11 @@ const FEATURES = [
 const czk = (n: number) => n.toLocaleString("cs-CZ").replace(/\u00a0/g, " ");
 
 /** Vehicle picked elsewhere on the site (the aggregator) that the order is about. */
-export type BookingVehicle = { carName: string; carUrl: string; summary: string };
+export type BookingVehicle = { carName: string; carUrl: string; summary: string; city?: string };
 
 export function BookingForm({ vehicle, compact = false }: { vehicle?: BookingVehicle; compact?: boolean }) {
   const [submitted, setSubmitted] = useState(false);
+  const [optionalOpen, setOptionalOpen] = useState(false);
   const full = compact ? "sm:col-span-2" : "sm:col-span-2 lg:col-span-3";
   const {
     register,
@@ -101,9 +103,9 @@ export function BookingForm({ vehicle, compact = false }: { vehicle?: BookingVeh
     formState: { errors, isSubmitting, isSubmitted },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
-    mode: "onTouched",
+    mode: compact ? "onSubmit" : "onTouched",
     reValidateMode: "onChange",
-    defaultValues: { city: "", postalCode: "", attendance: "", note: "", carUrl: vehicle?.carUrl ?? "" },
+    defaultValues: { city: vehicle?.city ?? "", postalCode: "", attendance: "", note: "", carUrl: vehicle?.carUrl ?? "" },
   });
 
   const blockedDates = useBlockedDates("kontrolyaut");
@@ -120,17 +122,24 @@ export function BookingForm({ vehicle, compact = false }: { vehicle?: BookingVeh
   const cityLookup = useServerFn(lookupCityPrice);
 
   const pscValid = /^\d{5}$/.test(postalCode);
-  const { data: priceInfo, isFetching: priceLoading } = useQuery({
+  const { data: postalPriceInfo, isFetching: postalPriceLoading } = useQuery({
     queryKey: ["postal-price", postalCode, pricing?.pricePerKm, pricing?.coefficient, basePrice],
     queryFn: () => lookup({ data: { postalCode } }),
     enabled: pscValid,
     staleTime: 30 * 1000,
   });
 
-  const finalPrice = priceInfo?.ok ? priceInfo.totalPrice ?? null : null;
-
   const cityValue = watch("city") ?? "";
   const cityPlaceId = watch("cityPlaceId") ?? "";
+  const { data: selectedCityPrice, isFetching: cityPriceLoading } = useQuery({
+    queryKey: ["city-price", cityPlaceId, pricing?.pricePerKm, pricing?.coefficient, basePrice],
+    queryFn: () => cityLookup({ data: { placeId: cityPlaceId } }),
+    enabled: !!cityPlaceId && !cityPlaceId.startsWith("psc:"),
+    staleTime: 30 * 1000,
+  });
+  const priceInfo = bookingQuote(postalCode, cityPlaceId, selectedCityPrice, postalPriceInfo);
+  const priceLoading = postalPriceLoading || cityPriceLoading;
+  const finalPrice = priceInfo?.ok ? priceInfo.totalPrice ?? null : null;
 
   // Ruční zadání PSČ zpětně doplní město, pokud ještě není vybráno.
   useEffect(() => {
@@ -219,6 +228,7 @@ export function BookingForm({ vehicle, compact = false }: { vehicle?: BookingVeh
       "postalCode",
       "preferredDate",
     ];
+    if (errs.preferredDate || errs.carUrl || errs.note) setOptionalOpen(true);
     const first = order.find((k) => errs[k]);
     if (first) setFocus(first);
   };
@@ -242,7 +252,7 @@ export function BookingForm({ vehicle, compact = false }: { vehicle?: BookingVeh
             <form
               onSubmit={handleSubmit(onSubmit, onInvalid)}
               noValidate
-              className={compact ? "grid gap-5 sm:grid-cols-2" : "grid gap-5 sm:grid-cols-2 lg:grid-cols-3"}
+              className={compact ? "grid gap-3 sm:gap-5 sm:grid-cols-2" : "grid gap-5 sm:grid-cols-2 lg:grid-cols-3"}
             >
               {isSubmitted && errorCount > 0 && (
                 <div
@@ -308,6 +318,7 @@ export function BookingForm({ vehicle, compact = false }: { vehicle?: BookingVeh
                   }}
 
                 />
+                {compact && vehicle?.city && !cityPlaceId && <p className="mt-1.5 text-xs text-muted-foreground">Lokalita z inzerátu. Potvrďte konkrétní obec v našeptávači a zkontrolujte PSČ.</p>}
                 {!errors.city && cityPlaceId && (
                   <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-primary">
                     <Check className="h-3.5 w-3.5 shrink-0" /> Město ověřeno
@@ -334,6 +345,9 @@ export function BookingForm({ vehicle, compact = false }: { vehicle?: BookingVeh
               </Field>
 
 
+              <div className={full}>
+                {compact && <Button type="button" variant="outline" className="w-full justify-between sm:hidden" aria-expanded={optionalOpen} aria-controls="booking-optional" onClick={() => setOptionalOpen(!optionalOpen)}>Upřesnit termín a poznámku<span aria-hidden>{optionalOpen ? "−" : "+"}</span></Button>}
+                <div id="booking-optional" className={`${!compact || optionalOpen ? "grid" : "hidden"} gap-3 sm:grid sm:grid-cols-2 sm:gap-5 ${compact ? "mt-3 sm:mt-0" : ""}`}>
               <Field
                 label="Preferovaný termín (nepovinné)"
                 id="preferredDate"
@@ -395,6 +409,8 @@ export function BookingForm({ vehicle, compact = false }: { vehicle?: BookingVeh
                 />
               </Field>
 
+                </div>
+              </div>
               <div className={full}>
                 <div
                   aria-live="polite"

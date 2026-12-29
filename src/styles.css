@@ -60,6 +60,7 @@
 @layer base {
   * { border-color: var(--color-border); }
   html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
+  html:has([data-comparator-page]), body:has([data-comparator-page]) { overflow-x: clip; }
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);

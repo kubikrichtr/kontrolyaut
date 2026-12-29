@@ -155,6 +155,7 @@ function AggregatorPage() {
   const [typeListing, setTypeListing] = useState<AggregatorListing | null>(null);
   const [comparison, setComparison] = useState<AggregatorListing[]>([]);
   const [comparisonOpen, setComparisonOpen] = useState(false);
+  const [marketOpen, setMarketOpen] = useState(false);
   const hydrated = useHydrated();
   const toggleCar = (listing: AggregatorListing) => setComparison((selected) => toggleComparison(selected, listing));
 
@@ -183,17 +184,20 @@ function AggregatorPage() {
   const now = new Date();
 
   return (
-    <div className={`mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 ${comparison.length ? "pb-64 sm:pb-40" : ""}`}>
+    <div data-comparator-page className={`mx-auto max-w-7xl overflow-x-clip px-4 py-5 sm:px-6 sm:py-10 lg:px-8 ${comparison.length ? "pb-28 sm:pb-40" : ""}`}>
       <p className="inline-flex rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">Zdarma a bez registrace</p>
       <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">Srovnávač inzerátů ojetých vozů</h1>
-      <p className="mt-2 max-w-3xl text-muted-foreground">Ojetá auta z českých autobazarů na jednom místě. U každého vozu vidíte vývoj ceny, jak dlouho je v nabídce a za kolik se stejný typ běžně prodává — než zavoláte prodejci, víte, jestli cena sedí.</p>
-      <ul className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm text-foreground/80">
+      <p className="mt-2 hidden max-w-3xl text-muted-foreground sm:block">Ojetá auta z českých autobazarů na jednom místě. U každého vozu vidíte vývoj ceny, jak dlouho je v nabídce a za kolik se stejný typ běžně prodává — než zavoláte prodejci, víte, jestli cena sedí.</p>
+      <p className="mt-2 text-sm text-muted-foreground sm:hidden">Najděte vůz, porovnejte cenu a objednejte kontrolu před koupí.</p>
+      <ul className="mt-4 hidden sm:flex flex-wrap gap-x-6 gap-y-2 text-sm text-foreground/80">
         <li className="flex items-center gap-2"><TrendingDown className="h-4 w-4 text-primary" aria-hidden />Historie cen každého inzerátu</li>
         <li className="flex items-center gap-2"><Sparkles className="h-4 w-4 text-primary" aria-hidden />AI kontrola inzerátu zdarma</li>
         <li className="flex items-center gap-2"><ClipboardCheck className="h-4 w-4 text-primary" aria-hidden />Kontrola technikem před koupí</li>
       </ul>
 
-      <section aria-label="Přehled trhu" className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <Button type="button" variant="outline" className="mt-4 w-full justify-between sm:hidden" disabled={!hydrated} aria-expanded={marketOpen} aria-controls="agg-market" onClick={() => setMarketOpen(!marketOpen)}>Přehled trhu<ChevronDown className="h-4 w-4" aria-hidden /></Button>
+      <div id="agg-market" className={marketOpen ? "block" : "hidden sm:block"}>
+      <section aria-label="Přehled trhu" className="mt-3 grid grid-cols-2 gap-2 sm:mt-8 sm:gap-4 lg:grid-cols-4">
         <Stat label={`Aktuálně v nabídce — ${scope}`} value={results.stats.activeCount.toLocaleString("cs-CZ")} />
         <Stat label="Průměrná inzerovaná cena" value={czk(results.stats.averagePrice)} hint={`Medián (běžná cena): ${czk(results.stats.medianPrice)}`} />
         <Stat label="Průměrná doba prodeje" value={results.stats.averageDays == null ? "zatím málo dat" : formatDays(results.stats.averageDays)} hint={`Medián: ${results.stats.medianDays == null ? "zatím málo dat" : formatDays(results.stats.medianDays)} · zmizelých inzerátů: ${results.stats.removedCount.toLocaleString("cs-CZ")}`} />
@@ -201,14 +205,16 @@ function AggregatorPage() {
       </section>
       <p className="mt-3 text-xs text-muted-foreground">Po výběru značky a modelu se průměr i medián přepočítají jen za vybraný typ vozu. Doba prodeje se počítá ze skutečných dat: od data zveřejnění, které uvádí inzerát, do jeho zmizení ze zdrojového webu. Zmizení zjišťujeme opakovanou kontrolou, proto u každého vozu uvádíme, mezi kterými dvěma kontrolami k němu došlo. Zaplacenou cenu inzerát neuvádí.</p>
 
-      <p className="mt-6 text-sm text-muted-foreground">Do Srovnávače načítáme vozy od {MIN_LISTING_PRICE_CZK.toLocaleString("cs-CZ")} Kč. Nabídky bez uvedené ceny mohou zůstat v běžných výsledcích.</p>
+      </div>
+      <p className="mt-3 text-xs text-muted-foreground sm:mt-6 sm:text-sm">Do Srovnávače načítáme vozy od {MIN_LISTING_PRICE_CZK.toLocaleString("cs-CZ")} Kč. Nabídky bez uvedené ceny mohou zůstat v běžných výsledcích.</p>
       <AggregatorFilters key={JSON.stringify(search)} search={search} brands={brands} facets={overview.facets} onApply={(next) => { void navigate({ to: ".", search: () => next }); }} />
 
-      <section aria-labelledby="agg-recommendations-heading" className="mt-8 rounded-2xl border border-primary/20 bg-primary/5 p-4 sm:p-6">
+      <section style={{ contain: "paint" }} aria-labelledby="agg-recommendations-heading" className="mt-8 min-w-0 overflow-hidden rounded-2xl border border-primary/20 bg-primary/5 p-4 sm:p-6">
         <h2 id="agg-recommendations-heading" className="text-xl font-bold">Doporučené vozy — {scope}</h2>
-        <p className="mt-2 text-sm text-muted-foreground">Dva nejlevnější vozy a jeden s největším zlevněním alespoň 10 % oproti první načtené ceně; pokud taková sleva není, třetí nejlevnější. Vybíráme z celé aktivní nabídky jen podle značky a modelu, ostatní filtry zde neplatí. Nízká cena nezaručuje dobrý technický stav.</p>
+        <p className="mt-2 hidden text-sm text-muted-foreground sm:block">Dva nejlevnější vozy a jeden s největším zlevněním alespoň 10 % oproti první načtené ceně; pokud taková sleva není, třetí nejlevnější. Vybíráme z celé aktivní nabídky jen podle značky a modelu, ostatní filtry zde neplatí. Nízká cena nezaručuje dobrý technický stav.</p>
+        <p className="mt-2 text-xs text-muted-foreground sm:hidden">Nejnižší ceny a výrazné slevy podle značky a modelu. Ostatní filtry zde neplatí. Nízká cena nezaručuje dobrý stav. Posuňte vozy do strany →</p>
         {!search.brand && <p className="mt-2 text-sm font-medium">Pro přesnější doporučení vyberte značku a model.</p>}
-        {recommendations.length ? <ul className="mt-4 grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {recommendations.length ? <ul aria-label="Doporučené vozy" className="mt-4 flex snap-x snap-mandatory items-start gap-3 overflow-x-auto pb-3 sm:grid sm:gap-4 sm:overflow-visible sm:pb-0 sm:grid-cols-2 xl:grid-cols-3 [&>li]:w-[88%] [&>li]:shrink-0 [&>li]:snap-start sm:[&>li]:w-auto">
           {recommendations.map(({ listing, reason }) => <ListingCard key={listing.id} listing={listing} now={now} recommendation={reason} comparisonSelected={comparison.some((car) => car.id === listing.id)} comparisonFull={comparison.length >= MAX_COMPARISON_CARS} onCompare={() => toggleCar(listing)} onAnalyze={() => setSelectedListing(listing)} onBook={() => setBookingListing(listing)} onTypePrices={() => setTypeListing(listing)} onSimilar={() => showSimilar(listing)} />)}
         </ul> : <p className="mt-4 text-sm text-muted-foreground">V této kategorii zatím nejsou aktivní vozy s uvedenou cenou.</p>}
       </section>
@@ -256,13 +262,14 @@ function AggregatorPage() {
           ))}
         </dl>
       </section>
-      {comparison.length > 0 && <section aria-label="Vybraná auta k porovnání" className="fixed inset-x-0 bottom-0 z-40 border-t bg-background p-4 shadow-lg">
-        <div className="mx-auto grid max-w-7xl gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+      {comparison.length > 0 && <section aria-label="Vybraná auta k porovnání" className="fixed inset-x-0 bottom-0 z-40 border-t bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg sm:p-4">
+        <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:gap-3">
           <div className="min-w-0">
-            <p className="text-sm font-semibold" role="status">Vybráno {comparison.length} ze 3 aut{comparison.length === 1 ? " — přidejte ještě jedno auto" : comparison.length === 3 ? " — pro jiné auto nejprve jedno odeberte" : ""}</p>
-            <div className="mt-2 flex flex-wrap gap-2">{comparison.map((car) => <Button key={car.id} size="sm" variant="outline" className="min-w-0 max-w-full gap-2" aria-label={`Odebrat z porovnání: ${car.title}`} onClick={() => toggleCar(car)}><span className="truncate">{car.title}</span><X className="h-4 w-4 shrink-0" aria-hidden /></Button>)}</div>
+            <p className="text-sm font-semibold sm:hidden" role="status">Vybráno {comparison.length}/3</p>
+            <p className="hidden text-sm font-semibold sm:block">Vybráno {comparison.length} ze 3 aut{comparison.length === 1 ? " — přidejte ještě jedno auto" : comparison.length === 3 ? " — pro jiné auto nejprve jedno odeberte" : ""}</p>
+            <div className="mt-2 hidden flex-wrap gap-2 sm:flex">{comparison.map((car) => <Button key={car.id} size="sm" variant="outline" className="min-w-0 max-w-full gap-2" aria-label={`Odebrat z porovnání: ${car.title}`} onClick={() => toggleCar(car)}><span className="truncate">{car.title}</span><X className="h-4 w-4 shrink-0" aria-hidden /></Button>)}</div>
           </div>
-          <div className="flex gap-2"><Button variant="ghost" onClick={() => { setComparison([]); setComparisonOpen(false); }}>Vymazat výběr</Button><Button disabled={!hydrated || !canCompare(comparison)} onClick={() => setComparisonOpen(true)}>Porovnat auta ({comparison.length})</Button></div>
+          <div className="flex gap-2"><Button variant="ghost" className="h-11 w-11 p-0 sm:h-10 sm:w-auto sm:px-4" aria-label="Vymazat výběr" onClick={() => { setComparison([]); setComparisonOpen(false); }}><X className="h-4 w-4 sm:hidden" aria-hidden /><span className="hidden sm:inline">Vymazat výběr</span></Button><Button disabled={!hydrated || !canCompare(comparison)} onClick={() => setComparisonOpen(true)}><span className="sm:hidden">Porovnat</span><span className="hidden sm:inline">Porovnat auta ({comparison.length})</span></Button></div>
         </div>
       </section>}
       <Dialog open={comparisonOpen && canCompare(comparison)} onOpenChange={setComparisonOpen}>
@@ -320,6 +327,7 @@ function AggregatorFilters({ search, brands, facets, onApply }: { search: Search
   const filters = activeFilters(search);
   const advancedCount = filters.filter(({ key }) => ADVANCED_FILTERS.includes(key)).length;
   const [expanded, setExpanded] = useState(advancedCount > 0);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const models = facets.filter((facet) => facet.brand === picks.brand && facet.model).map((facet) => facet.model as string);
   const removed = picks.status === "removed";
   const select = (key: "brand" | "model" | "fuel" | "transmission" | "status", value: string) => {
@@ -345,16 +353,19 @@ function AggregatorFilters({ search, brands, facets, onApply }: { search: Search
   };
 
   return (
-    <form aria-label="Filtry vozů" onSubmit={submit} className="mt-8 rounded-2xl border bg-card p-5 shadow-sm">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+    <form aria-label="Filtry vozů" onSubmit={submit} className="mt-4 rounded-2xl border bg-card p-3 shadow-sm sm:mt-8 sm:p-5">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <Field label="Hledat v názvu" id="agg-q"><Input id="agg-q" value={draft.q} onChange={(event) => setDraft({ ...draft, q: event.target.value })} placeholder="např. Octavia Combi" maxLength={80} /></Field>
+          <div id="agg-mobile-filters" className={`${mobileFiltersOpen ? "grid" : "hidden"} grid-cols-2 gap-3 sm:contents`}>
           <Pick label="Značka" value={picks.brand} onChange={(value) => select("brand", value)} options={brands} all="Všechny značky" />
           <Pick label="Model" value={picks.model} onChange={(value) => select("model", value)} options={models} all={picks.brand ? "Všechny modely" : "Nejdřív vyberte značku"} disabled={!models.length} />
           <Field label="Cena do (Kč)" id="agg-price-to"><Input id="agg-price-to" inputMode="numeric" value={draft.priceTo} onChange={(event) => setDraft({ ...draft, priceTo: event.target.value })} /></Field>
           <Field label="Rok od" id="agg-year-from"><Input id="agg-year-from" inputMode="numeric" placeholder="např. 2018" value={draft.yearFrom} onChange={(event) => setDraft({ ...draft, yearFrom: event.target.value })} /></Field>
         </div>
-        <div className="mt-5 flex flex-wrap items-center gap-3">
-          <Button type="button" variant="outline" aria-expanded={expanded} aria-controls="agg-advanced-filters" disabled={!hydrated} onClick={() => setExpanded(!expanded)}><Settings2 className="mr-2 h-4 w-4" aria-hidden />Další filtry{advancedCount > 0 ? ` (${advancedCount})` : ""}</Button>
+          </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2 sm:mt-5 sm:gap-3">
+          <Button type="button" variant="outline" className="sm:hidden" disabled={!hydrated} aria-expanded={mobileFiltersOpen} aria-controls="agg-mobile-filters" onClick={() => { setMobileFiltersOpen(!mobileFiltersOpen); if (mobileFiltersOpen) setExpanded(false); }}><Settings2 className="mr-2 h-4 w-4" aria-hidden />Filtry{filters.length ? ` (${filters.length})` : ""}</Button>
+          <Button type="button" variant="outline" className={mobileFiltersOpen ? "inline-flex" : "hidden sm:inline-flex"} aria-expanded={expanded} aria-controls="agg-advanced-filters" disabled={!hydrated} onClick={() => setExpanded(!expanded)}><Settings2 className="mr-2 h-4 w-4" aria-hidden />Další filtry{advancedCount > 0 ? ` (${advancedCount})` : ""}</Button>
           <Button type="submit" disabled={!hydrated}><Search className="mr-2 h-4 w-4" aria-hidden />Hledat</Button>
           <Button type="button" variant="ghost" disabled={!hydrated} onClick={() => { setDraft({ q: "", yearFrom: "", yearTo: "", priceFrom: "", priceTo: "", kmFrom: "", kmTo: "", powerFrom: "", powerTo: "" }); setPicks({}); setExpanded(false); onApply(clearFilters(search)); }}>Vymazat vše</Button>
         </div>
@@ -546,6 +557,7 @@ function ListingCard({ listing, now, onAnalyze, onBook, onTypePrices, onSimilar,
       </details>
       <div className="mt-auto space-y-2 border-t px-4 py-3">
         {!listing.removed_at && <Button type="button" className="w-full gap-2" disabled={!hydrated} onClick={onBook}><ClipboardCheck className="h-4 w-4" aria-hidden />Objednat kontrolu technikem</Button>}
+        {!listing.removed_at && <p className="text-center text-xs text-muted-foreground">Od 3 790 Kč vč. DPH + doprava</p>}
         <details className="group/actions">
           <summary className="flex cursor-pointer list-none items-center justify-between py-2 text-sm font-medium text-muted-foreground [&::-webkit-details-marker]:hidden">Další možnosti<ChevronDown className="h-4 w-4 transition-transform group-open/actions:rotate-180" aria-hidden /></summary>
           <div className="space-y-2 pt-1">

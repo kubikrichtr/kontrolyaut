@@ -18,7 +18,7 @@ export function aggregatorAnalysisText(listing: AggregatorListing): string {
 }
 
 /** Order prefill: names the car and marks the aggregator as the lead's origin. */
-export function aggregatorBookingVehicle(listing: AggregatorListing): { carName: string; carUrl: string; summary: string } {
+export function aggregatorBookingVehicle(listing: AggregatorListing): { carName: string; carUrl: string; summary: string; city: string } {
   const facts = [
     listing.price_czk == null ? null : `${listing.price_czk.toLocaleString("cs-CZ").replace(/\s/g, " ")} Kč`,
     listing.year == null ? null : `rok ${listing.year}`,
@@ -28,6 +28,7 @@ export function aggregatorBookingVehicle(listing: AggregatorListing): { carName:
   ].filter(Boolean);
   return {
     carName: listing.title.slice(0, 200),
+    city: (listing.locality ?? "").trim().slice(0, 100),
     // A bare site address (TipCars) is not a link to the ad itself.
     carUrl: /^https:\/\/[^/]+\/?$/.test(listing.url) || listing.url.length > 500 ? "" : listing.url,
     summary: `Objednáno ze srovnávače: ${listing.title.slice(0, 200)} (${facts.join(", ")})`,

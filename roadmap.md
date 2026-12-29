@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Mobilní Srovnávač: kompaktní úvod a rozbalovací statistiky/filtry, posuvné doporučené vozy, štíhlá lišta porovnání bez obecného plovoucího tlačítka. Ověřeno šest scénářů na telefonu 390 × 844 a počítači 1280 × 1800; hledání na y=371, lišta 69 bodů.
+- [x] Objednávka: předvyplnit lokalitu inzerátu bez hádání obce/PSČ, uvést cenu u akce a schovat nepovinná pole na telefonu. Ověřeno skutečné předvyplnění Hradce Králové a PSČ, rozbalení a odkaz vozu bez odeslání; cena vybrané obce a ruční změna PSČ pokryty testy.
+
 - [x] Oddělené Sauto: půlhodinové načítání bez starých kontrol, samostatné ověřování až 30 nabídek každou hodinu v 37. minutě bez posunu či přepsání času načítání; historie rozlišuje `sauto` a `sauto-recheck`. Skutečné běhy v náhledu: 1 584 načtených / 4 nové / 0 ověřených a samostatně 30 ověřených / 1 změna ceny / 3 stažené. Ověřeny zápisy i nezměněná pozice, 401 bez oprávnění, 400 neplatný režim a 159 testů. Ostrý nový režim čeká na publikování.
 
 - [x] Vlastní plán Sauta každých 30 minut (ve 22. a 52. minutě, 48 běhů denně) mimo hodinové střídání ostatních zdrojů; hodinová fronta Sauto převezme jen při výpadku vlastního plánu. Čtyři testy pravidel a dva skutečné běhy po sobě (1 587 a 1 600 načtených inzerátů, 30 ověření v každém). Na ostrém webu začne fungovat po publikování; do té doby ostrý server nový režim odmítá.

@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import { useRouterState } from "@tanstack/react-router";
 import { X } from "lucide-react";
 
 const STORAGE_KEY = "kontrolyaut_sticky_cta_dismissed";
 
 export function MobileStickyCta() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [dismissed, setDismissed] = useState(true);
   const [hidden, setHidden] = useState(false);
 
@@ -23,7 +25,7 @@ export function MobileStickyCta() {
     return () => observer.disconnect();
   }, []);
 
-  if (dismissed || hidden) return null;
+  if (pathname === "/srovnavac" || dismissed || hidden) return null;
 
   return (
     <div className="md:hidden fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 backdrop-blur pb-safe">
