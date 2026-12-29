@@ -81,6 +81,17 @@ export function sourceInterval(kind: string, hours: number): number {
   return kind === "tipcars" ? Math.max(hours, TIPCARS_MIN_INTERVAL_HOURS) : hours;
 }
 
+export type CrawlLane = "scheduled" | "sauto";
+
+/**
+ * The Sauto lane always takes Sauto, because its own schedule sets the pace. The shared lane keeps the interval rule,
+ * so Sauto is picked there only when its own schedule has stopped stamping it.
+ */
+export function pickCrawlSource<T extends { kind: string; last_run_at: string | null }>(rows: T[], lane: CrawlLane, intervalHours: number, now: number): T | undefined {
+  if (lane === "sauto") return rows.find((row) => row.kind === "sauto");
+  return rows.find((row) => sourceIsDue(row.last_run_at, sourceInterval(row.kind, intervalHours), now));
+}
+
 /** Splits the admin-entered list into valid HTTPS addresses; anything else is dropped. */
 export function parseSourceList(raw: string | null | undefined): string[] {
   const urls = new Set<string>();
@@ -628,7 +639,7 @@ async function sautoCatchupBatch(db: Db, source: { id: string; url: string; craw
   return { source: source.url, status, loaded: rows.length, added: ingest.data ?? 0, requests: batch.requests, failures: batch.failures, cursor: batch.cursor, next };
 }
 
-export async function runAggregator(db: Db): Promise<{ source: string | null; status: string }> {
+export async function runAggregator(db: Db, lane: CrawlLane = "scheduled"): Promise<{ source: string | null; status: string }> {
   const startedAt = new Date().toISOString();
   const { urls, intervalHours, sautoPages } = await readConfiguredSources();
   const exportCode = tipcarsCode(process.env["TIPCARS_EXPORT_CODE"]);
@@ -648,7 +659,8 @@ export async function runAggregator(db: Db): Promise<{ source: string | null; st
   const crawlable = (all.data ?? []).filter((row) => urls.includes(row.url) && ready(row.kind));
   if (!crawlable.length) return { source: null, status: "Žádný zdroj připravený k načítání" };
   const now = Date.now();
-  const source = crawlable.find((row) => sourceIsDue(row.last_run_at, sourceInterval(row.kind, intervalHours), now));
+  const source = pickCrawlSource(crawlable, lane, intervalHours, now);
+  if (!source && lane === "sauto") return { source: null, status: "Sauto není mezi aktivními zdroji" };
   if (!source) {
     // A quiet hour is used to copy TipCars photos that are still waiting in the queue.
     const tipcars = crawlable.find((row) => row.kind === "tipcars");

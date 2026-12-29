@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { aggregatorSearchSchema, isSameVehicle, knownBrand, similarSearch, typeBenchmark, priceDifferencePercent, toTypePrices, nextPriceCheck, daysOnMarket, extractVehicleFacts, formatDays, parsePriceCzk, priceTimeline, removalWindowDays, toAggregatorStats } from "./aggregator";
-import { parseSbazarListings, parseSbazarDetail, sbazarPageUrl, nextSbazarCursor, parseArvalListings, arvalPages, nextArvalPage, parseArvalDetailPrice, parseSautoPageCount, sautoSearchUrl, readConfiguredSources, parseCrawlInterval, sourceIsDue, canCrawlSource, RECHECKS_PER_RUN, RECHECK_AFTER_HOURS, isListingPublished, checkListing, parseBazosDetailPrice, parseBazosCategories, parseBazosListings, parseSautoListings, parseSourceList, sourceKind } from "./aggregator.server";
+import { parseSbazarListings, parseSbazarDetail, sbazarPageUrl, nextSbazarCursor, parseArvalListings, arvalPages, nextArvalPage, parseArvalDetailPrice, parseSautoPageCount, sautoSearchUrl, readConfiguredSources, parseCrawlInterval, sourceIsDue, pickCrawlSource, canCrawlSource, RECHECKS_PER_RUN, RECHECK_AFTER_HOURS, isListingPublished, checkListing, parseBazosDetailPrice, parseBazosCategories, parseBazosListings, parseSautoListings, parseSourceList, sourceKind } from "./aggregator.server";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -456,5 +456,29 @@ describe("agregátor – Sbazar", () => {
       mock.mockResolvedValueOnce(typeof html === "string" ? new Response(html) : Response.json(html));
       expect((await checkListing(url, "www.sbazar.cz")).published).toBeNull();
     }
+  });
+});
+
+describe("samostatný plán Sauta", () => {
+  const now = Date.parse("2026-12-29T15:00:00Z");
+  const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+
+  it("vlastní plán načte Sauto každých 30 minut bez ohledu na společný interval", () => {
+    const rows = [{ kind: "bazos", last_run_at: ago(600) }, { kind: "sauto", last_run_at: ago(30) }];
+    expect(pickCrawlSource(rows, "sauto", 3, now)?.kind).toBe("sauto");
+  });
+
+  it("hodinová fronta střídá ostatní zdroje a čerstvě načtené Sauto přeskočí", () => {
+    const rows = [{ kind: "sauto", last_run_at: ago(30) }, { kind: "bazos", last_run_at: ago(200) }, { kind: "arval", last_run_at: ago(100) }];
+    expect(pickCrawlSource(rows, "scheduled", 3, now)?.kind).toBe("bazos");
+    expect(pickCrawlSource([{ kind: "sauto", last_run_at: ago(30) }], "scheduled", 3, now)).toBeUndefined();
+  });
+
+  it("když vlastní plán Sauta vypadne, hodinová fronta ho po intervalu převezme", () => {
+    expect(pickCrawlSource([{ kind: "sauto", last_run_at: ago(181) }], "scheduled", 3, now)?.kind).toBe("sauto");
+  });
+
+  it("bez Sauta mezi zdroji vlastní plán nenačte jiný zdroj", () => {
+    expect(pickCrawlSource([{ kind: "bazos", last_run_at: null }], "sauto", 3, now)).toBeUndefined();
   });
 });

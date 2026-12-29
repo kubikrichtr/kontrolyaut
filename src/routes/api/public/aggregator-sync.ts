@@ -9,8 +9,8 @@ export const Route = createFileRoute("/api/public/aggregator-sync")({
       POST: async ({ request }) => {
         const denied = await authenticateCronRequest(request);
         if (denied) return denied;
-        const input = z.object({ mode: z.enum(["scheduled", "sauto-catchup"]).default("scheduled") }).strict();
-        let mode: "scheduled" | "sauto-catchup";
+        const input = z.object({ mode: z.enum(["scheduled", "sauto", "sauto-catchup"]).default("scheduled") }).strict();
+        let mode: "scheduled" | "sauto" | "sauto-catchup";
         try {
           const body = await request.text();
           if (body.length > 256) return Response.json({ error: "Invalid input" }, { status: 400 });
@@ -22,6 +22,8 @@ export const Route = createFileRoute("/api/public/aggregator-sync")({
         const { runAggregator, runSautoCatchup, snapshotTypePrices } = await import("@/lib/aggregator.server");
         try {
           if (mode === "sauto-catchup") return Response.json(await runSautoCatchup(supabaseAdmin));
+          // Sauto has its own half-hourly schedule; the daily price snapshot stays with the hourly run.
+          if (mode === "sauto") return Response.json(await runAggregator(supabaseAdmin, "sauto"));
           const result = await runAggregator(supabaseAdmin);
           await snapshotTypePrices(supabaseAdmin);
           return Response.json(result);
