@@ -14,6 +14,42 @@ export type Database = {
   }
   public: {
     Tables: {
+      aggregator_daily_recommendations: {
+        Row: {
+          day_key: string
+          listing_id: string
+          rank: number
+          reason: string
+          refreshed_at: string
+          scope_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          day_key: string
+          listing_id: string
+          rank: number
+          reason: string
+          refreshed_at?: string
+          scope_key: string
+        }
+        Update: {
+          day_key?: string
+          listing_id?: string
+          rank?: number
+          reason?: string
+          refreshed_at?: string
+          scope_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "aggregator_daily_recommendations_listing_id_fkey"
+            columns: ["listing_id"]
+            isOneToOne: false
+            referencedRelation: "aggregator_listings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       aggregator_listings: {
         Row: {
           brand: string | null
@@ -729,6 +765,20 @@ export type Database = {
           b_model: string
         }
         Returns: boolean
+      }
+      aggregator_save_daily_recommendations: {
+        Args: { p_day_key: string; p_rows: Json; p_scope_key: string }
+        Returns: undefined
+      }
+      aggregator_smart_recommendation_candidates: {
+        Args: { p_brand?: string; p_model?: string }
+        Returns: {
+          bucket: string
+          listing_id: string
+          median_km: number
+          median_price: number
+          peer_count: number
+        }[]
       }
       aggregator_snapshot_types: {
         Args: Record<PropertyKey, never>

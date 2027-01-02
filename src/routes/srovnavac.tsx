@@ -19,7 +19,7 @@ import { activeFilters, ADVANCED_FILTERS, clearFilters, removeFilter, type Searc
 import { canCompare, MAX_COMPARISON_CARS, toggleComparison } from "@/lib/aggregator-comparison";
 import { listingCardHighlights } from "@/lib/aggregator-card";
 import { listingPreviewPhotos } from "@/lib/aggregator-annonce-photo";
-import { recommendationCategory } from "@/lib/aggregator-recommendations";
+import { formatDayKeyCz, recommendationCategory } from "@/lib/aggregator-recommendations";
 import { MIN_LISTING_PRICE_CZK } from "@/lib/aggregator-sauto";
 
 const TEXT_KEYS = ["q", "brand", "model", "fuel", "transmission", "status", "sort"] as const;
@@ -150,7 +150,8 @@ function AggregatorPage() {
   const navigate = Route.useNavigate();
   const { data: overview } = useSuspenseQuery(overviewOptions);
   const { data: results } = useSuspenseQuery(resultsOptions(search));
-  const { data: recommendations } = useSuspenseQuery(recommendationsOptions(search));
+  const { data: recommendationData } = useSuspenseQuery(recommendationsOptions(search));
+  const recommendations = recommendationData.items;
   const [selectedListing, setSelectedListing] = useState<AggregatorListing | null>(null);
   const [bookingListing, setBookingListing] = useState<AggregatorListing | null>(null);
   const [typeListing, setTypeListing] = useState<AggregatorListing | null>(null);
@@ -211,9 +212,12 @@ function AggregatorPage() {
       <AggregatorFilters key={JSON.stringify(search)} search={search} brands={brands} facets={overview.facets} onApply={(next) => { void navigate({ to: ".", search: () => next }); }} />
 
       <section style={{ contain: "paint" }} aria-labelledby="agg-recommendations-heading" className="mt-8 min-w-0 overflow-hidden rounded-2xl border border-primary/20 bg-primary/5 p-4 sm:p-6">
-        <h2 id="agg-recommendations-heading" className="text-xl font-bold">Doporučené vozy — {scope}</h2>
-        <p className="mt-2 hidden text-sm text-muted-foreground sm:block">Dva nejlevnější vozy a jeden s největším zlevněním alespoň 10 % oproti první načtené ceně; pokud taková sleva není, třetí nejlevnější. Vybíráme z celé aktivní nabídky jen podle značky a modelu, ostatní filtry zde neplatí. Nízká cena nezaručuje dobrý technický stav.</p>
-        <p className="mt-2 text-xs text-muted-foreground sm:hidden">Nejnižší ceny a výrazné slevy podle značky a modelu. Ostatní filtry zde neplatí. Nízká cena nezaručuje dobrý stav. Posuňte vozy do strany →</p>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="agg-recommendations-heading" className="text-xl font-bold">Doporučené vozy — {scope}</h2>
+          <p className="text-xs font-medium text-muted-foreground">Denní výběr pro {formatDayKeyCz(recommendationData.dayKey)}</p>
+        </div>
+        <p className="mt-2 hidden text-sm text-muted-foreground sm:block">Výhodné nabídky z celé aktivní nabídky: vozy pod běžnou cenou modelu, reálně zlevněná auta a vozy s příznivým nájezdem za fér cenu. Podezřele levné inzeráty do výběru nezařazujeme; výběr se automaticky obměňuje jednou denně a řídí se jen značkou a modelem. Výhodná cena nezaručuje dobrý technický stav.</p>
+        <p className="mt-2 text-xs text-muted-foreground sm:hidden">Výhodné nabídky podle ceny, slevy a nájezdu s denní obměnou. Ostatní filtry zde neplatí. Posuňte vozy do strany →</p>
         {!search.brand && <p className="mt-2 text-sm font-medium">Pro přesnější doporučení vyberte značku a model.</p>}
         {recommendations.length ? <ul aria-label="Doporučené vozy" className="mt-4 flex snap-x snap-mandatory items-start gap-3 overflow-x-auto pb-3 sm:grid sm:gap-4 sm:overflow-visible sm:pb-0 sm:grid-cols-2 xl:grid-cols-3 [&>li]:w-[88%] [&>li]:shrink-0 [&>li]:snap-start sm:[&>li]:w-auto">
           {recommendations.map(({ listing, reason }) => <ListingCard key={listing.id} listing={listing} now={now} recommendation={reason} comparisonSelected={comparison.some((car) => car.id === listing.id)} comparisonFull={comparison.length >= MAX_COMPARISON_CARS} onCompare={() => toggleCar(listing)} onAnalyze={() => setSelectedListing(listing)} onBook={() => setBookingListing(listing)} onTypePrices={() => setTypeListing(listing)} onSimilar={() => showSimilar(listing)} />)}

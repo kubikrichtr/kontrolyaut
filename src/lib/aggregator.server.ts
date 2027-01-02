@@ -4,6 +4,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { extractVehicleFacts, isSameVehicle, knownBrand, nextPriceCheck, parsePriceCzk, type AggregatorListing, type VehicleIdentity } from "./aggregator";
 import { listingPriceWarning } from "./aggregator-price-warning";
+import { chooseRecommendations, pragueDayKey, type RecommendationBucket, type RecommendationCandidate } from "./aggregator-recommendations";
 import { CARS_EU_ANON, CARS_EU_URL } from "./settings.server";
 import { PHOTOS_PER_IDLE_RUN, TIPCARS_MIN_INTERVAL_HOURS, TipcarsExportError, runTipcars, storeTipcarsPhotos, tipcarsCode } from "./aggregator-tipcars.server";
 
@@ -866,14 +867,85 @@ export function publicDb(): Db {
 /** One bounded aggregate for the displayed cards; never load all peer ads into the Worker. */
 export async function enrichListingPriceWarnings(db: Db, listings: AggregatorListing[]): Promise<AggregatorListing[]> {
   if (!listings.length) return listings;
-  const benchmarks = await db.rpc("aggregator_price_warning_benchmarks", { p_ids: listings.map((listing) => listing.id).slice(0, 27) });
-  if (benchmarks.error) {
-    console.error("aggregator price warning benchmark unavailable");
-    return listings;
+  const byId = new Map<string, { medianPrice: number; peerCount: number }>();
+  for (let offset = 0; offset < listings.length; offset += 27) {
+    const slice = listings.slice(offset, offset + 27);
+    const benchmarks = await db.rpc("aggregator_price_warning_benchmarks", { p_ids: slice.map((listing) => listing.id) });
+    if (benchmarks.error) {
+      console.error("aggregator price warning benchmark unavailable");
+      continue;
+    }
+    for (const row of benchmarks.data ?? []) {
+      byId.set(row.listing_id, { medianPrice: Number(row.median_price), peerCount: Number(row.peer_count) });
+    }
   }
-  const byId = new Map((benchmarks.data ?? []).map((row) => [row.listing_id, { medianPrice: Number(row.median_price), peerCount: Number(row.peer_count) }]));
   return listings.map((listing) => {
     const warning = listingPriceWarning(listing, byId.get(listing.id));
     return warning ? { ...listing, price_warning: warning } : listing;
   });
+}
+
+const LISTING_COLUMNS = "id, url, title, snippet, image_url, brand, model, year, mileage_km, fuel, transmission, power_kw, price_czk, first_price_czk, price_checked_at, locality, posted_on, first_seen_at, removed_at, last_confirmed_at, removal_detected_at, status, aggregator_sources(name)";
+
+export async function loadSmartRecommendationCandidates(
+  db: Db,
+  scope: { brand?: string; model?: string },
+): Promise<RecommendationCandidate<AggregatorListing>[]> {
+  const rpc = await db.rpc("aggregator_smart_recommendation_candidates", {
+    ...(scope.brand ? { p_brand: scope.brand } : {}),
+    ...(scope.model ? { p_model: scope.model } : {}),
+  });
+  if (rpc.error) throw new Error("Doporučené vozy se nepodařilo načíst.");
+  const meta = rpc.data ?? [];
+  const uniqueIds = [...new Set(meta.map((row) => row.listing_id))];
+  if (!uniqueIds.length) return [];
+  const listingsRes = await db.from("aggregator_listings").select(LISTING_COLUMNS).in("id", uniqueIds);
+  if (listingsRes.error) throw new Error("Doporučené vozy se nepodařilo načíst.");
+  const mapped = (listingsRes.data ?? []).map(({ aggregator_sources, ...row }): AggregatorListing => ({
+    ...row,
+    source_name: aggregator_sources?.name ?? "",
+    price_history: [],
+  }));
+  const enriched = await enrichListingPriceWarnings(db, mapped);
+  const byId = new Map(enriched.map((listing) => [listing.id, listing]));
+  const candidates: RecommendationCandidate<AggregatorListing>[] = [];
+  for (const row of meta) {
+    const listing = byId.get(row.listing_id);
+    if (!listing) continue;
+    const bucket = (["under_market", "discounted", "value", "fallback"].includes(row.bucket) ? row.bucket : "fallback") as RecommendationBucket;
+    candidates.push({
+      listing,
+      bucket,
+      peerCount: Number(row.peer_count ?? 0),
+      medianPrice: row.median_price != null ? Number(row.median_price) : null,
+      medianKm: row.median_km != null ? Number(row.median_km) : null,
+    });
+  }
+  return candidates;
+}
+
+/** Refreshes the stored daily "all cars" recommendations once per Prague calendar day. */
+export async function refreshDailyRecommendations(db: Db, now = new Date(), force = false) {
+  const dayKey = pragueDayKey(now);
+  if (!force) {
+    const existing = await db.from("aggregator_daily_recommendations")
+      .select("listing_id, aggregator_listings!inner(status, removed_at, price_czk)")
+      .eq("day_key", dayKey)
+      .eq("scope_key", "all");
+    const validCount = (existing.data ?? []).filter((row) => {
+      const car = row.aggregator_listings;
+      return car && car.status === "active" && !car.removed_at && car.price_czk != null && car.price_czk >= MIN_LISTING_PRICE_CZK;
+    }).length;
+    if (!existing.error && validCount >= 3) return { refreshed: false, dayKey, count: validCount };
+  }
+  const candidates = await loadSmartRecommendationCandidates(db, {});
+  const selected = chooseRecommendations(candidates, { dayKey, diversifyBrands: true });
+  const rows = selected.map((item, index) => ({ rank: index + 1, listing_id: item.listing.id, reason: item.reason }));
+  const saved = await db.rpc("aggregator_save_daily_recommendations", {
+    p_day_key: dayKey,
+    p_scope_key: "all",
+    p_rows: rows,
+  });
+  if (saved.error) throw new Error("Denní výběr doporučených vozů se nepodařilo uložit.");
+  return { refreshed: true, dayKey, count: selected.length };
 }
