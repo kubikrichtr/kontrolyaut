@@ -1,3 +1,4 @@
+import { BookingLink } from "@/components/site/BookingLink";
 import { useEffect, useState } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { X } from "lucide-react";
@@ -15,24 +16,25 @@ export function MobileStickyCta() {
   }, []);
 
   useEffect(() => {
+    setHidden(false);
     const target = document.getElementById("kontakt");
     if (!target) return;
     const observer = new IntersectionObserver(
-      ([entry]) => setHidden(entry.isIntersecting),
+      ([entry]) => setHidden(entry?.isIntersecting ?? false),
       { rootMargin: "0px 0px -20% 0px" },
     );
     observer.observe(target);
     return () => observer.disconnect();
-  }, []);
+  }, [pathname]);
 
   if (pathname === "/srovnavac" || dismissed || hidden) return null;
 
   return (
     <div className="md:hidden fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 backdrop-blur pb-safe">
       <div className="container-page flex items-center gap-3 py-3">
-        <a href="/#kontakt" className="btn-primary flex-1 justify-center">
+        <BookingLink className="btn-primary flex-1 justify-center">
           Objednat kontrolu
-        </a>
+        </BookingLink>
         <button
           type="button"
           onClick={() => {

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { BookingLink } from "@/components/site/BookingLink";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -296,9 +297,9 @@ export function ListingAnalyzer({ initialText = "", initialUrl = "", compact = f
                 <p className="mx-auto max-w-2xl text-sm leading-relaxed text-muted-foreground">
                   AI hodnotí pouze text inzerátu a nenahrazuje diagnostiku ani fyzickou prohlídku. Skutečný stav vozu ověří nezávislý technik přímo u prodávajícího.
                 </p>
-                <a href={compact ? "/#kontakt" : "#kontakt"} className="btn-primary mt-5">
+                <BookingLink className="btn-primary mt-5">
                   <Check className="h-4 w-4" /> Objednat nezávislou kontrolu
-                </a>
+                </BookingLink>
               </div>
             </div>
           )}

@@ -1,3 +1,4 @@
+import { BookingLink } from "@/components/site/BookingLink";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState, useEffect, useRef, type ReactNode } from "react";
@@ -107,9 +108,9 @@ function Hero() {
             a nepříjemným překvapením po nákupu vozu.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <a href="#kontakt" className="btn-primary shadow-lg">
+            <BookingLink className="btn-primary shadow-lg">
               Objednat kontrolu
-            </a>
+            </BookingLink>
             <a href="#jak-probiha" className="btn-outline shadow-sm bg-background/90 backdrop-blur-sm">
               Jak to funguje
             </a>
@@ -276,9 +277,9 @@ function HowItWorks() {
         </div>
 
         <div className="mt-10 text-center">
-          <a href="#kontakt" className="btn-primary">
+          <BookingLink className="btn-primary">
             Objednat kontrolu
-          </a>
+          </BookingLink>
         </div>
       </div>
     </section>

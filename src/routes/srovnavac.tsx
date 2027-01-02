@@ -1,3 +1,4 @@
+import { BookingLink } from "@/components/site/BookingLink";
 import { useState, type FormEvent } from "react";
 import { createFileRoute, useHydrated, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { queryOptions, useQuery, useSuspenseQuery } from "@tanstack/react-query";
@@ -247,7 +248,7 @@ function AggregatorPage() {
           <p className="mt-2 text-sm text-muted-foreground">Inzerát neukáže stočený tachometr, skrytou havárii ani drahou závadu. Nezávislý technik vůz prohlédne přímo u prodejce a do 24 hodin pošle report s fotografiemi a doporučením. Kontrola od 3 790 Kč + doprava — u vybraného vozu stačí kliknout na „Objednat kontrolu technikem“.</p>
         </div>
         <div className="flex flex-wrap gap-3">
-          <a href="/#kontakt" className="btn-primary">Objednat kontrolu vozu</a>
+          <BookingLink className="btn-primary">Objednat kontrolu vozu</BookingLink>
           <a href="/#jak-probiha" className="btn-outline">Jak kontrola probíhá</a>
         </div>
       </section>

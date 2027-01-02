@@ -1,3 +1,4 @@
+import { BookingLink } from "@/components/site/BookingLink";
 import { Link } from "@tanstack/react-router";
 import { BatteryCharging, Facebook, Hash, Mail, MapPin, Phone } from "lucide-react";
 import logoAsset from "@/assets/kontroly-logo.svg.asset.json";
@@ -20,14 +21,14 @@ export function SiteFooter() {
           <ul className="space-y-2">
             <li><a href="/#jak-probiha" className="text-sm text-muted-foreground transition-colors hover:text-primary">Jak kontrola probíhá</a></li>
             <li><a href="/#reference" className="text-sm text-muted-foreground transition-colors hover:text-primary">Realizované kontroly</a></li>
-            <li><a href="/#kontakt" className="text-sm text-muted-foreground transition-colors hover:text-primary">Kontakt</a></li>
+            <li><BookingLink className="text-sm text-muted-foreground transition-colors hover:text-primary">Kontakt</BookingLink></li>
             <li><Link to="/blog" className="text-sm text-muted-foreground transition-colors hover:text-primary">Blog</Link></li>
           </ul>
         </div>
         <div>
           <h4 className="mb-4 font-bold text-foreground">Služby</h4>
           <ul className="space-y-2">
-            <li><a href="/#kontakt" className="text-sm text-muted-foreground transition-colors hover:text-primary">Kontrola vozu před koupí</a></li>
+            <li><BookingLink className="text-sm text-muted-foreground transition-colors hover:text-primary">Kontrola vozu před koupí</BookingLink></li>
             <li><a href="/srovnavac" className="text-sm text-muted-foreground transition-colors hover:text-primary">Srovnávač ojetých aut</a></li>
             <li><Link to="/provereni-vozidla" className="text-sm text-muted-foreground transition-colors hover:text-primary">Prověření vozidla</Link></li>
             <li><a href="/#faq" className="text-sm text-muted-foreground transition-colors hover:text-primary">Časté dotazy</a></li>

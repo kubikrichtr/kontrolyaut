@@ -1,3 +1,4 @@
+import { BookingLink } from "@/components/site/BookingLink";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { carsEu, KONTROLY_SITES, type CarsEuBlogPost } from "@/lib/cars-eu-client";
 import { BlogCover } from "@/components/site/BlogCover";
@@ -110,7 +111,7 @@ function BlogPost() {
         </p>
         <div className="mt-4 flex flex-wrap gap-3">
           <Link to="/srovnavac" className="btn-primary">Otevřít srovnávač aut</Link>
-          <a href="/#kontakt" className="btn-outline">Objednat kontrolu vozu</a>
+          <BookingLink className="btn-outline">Objednat kontrolu vozu</BookingLink>
         </div>
       </aside>
     </article>

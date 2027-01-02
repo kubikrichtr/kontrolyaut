@@ -1,3 +1,4 @@
+import { BookingLink } from "@/components/site/BookingLink";
 import { Link } from "@tanstack/react-router";
 import { Phone, Menu, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -53,7 +54,7 @@ export function SiteHeader() {
           <a href="tel:+420737008532" className="flex xl:hidden 2xl:flex items-center gap-2 whitespace-nowrap text-sm font-medium text-foreground">
             <Phone className="h-4 w-4 text-primary" /> +420 737 008 532
           </a>
-          <a href="/#kontakt" className="btn-primary whitespace-nowrap">Objednat kontrolu</a>
+          <BookingLink className="btn-primary whitespace-nowrap">Objednat kontrolu</BookingLink>
         </div>
         <button
           className="tap-target xl:hidden flex items-center justify-center rounded-md"
@@ -91,13 +92,12 @@ export function SiteHeader() {
             >
               +420 737 008 532
             </a>
-            <a
-              href="/#kontakt"
+            <BookingLink
               onClick={() => setOpen(false)}
               className="btn-primary mt-2 justify-center"
             >
               Objednat kontrolu
-            </a>
+            </BookingLink>
           </div>
         </div>
       )}

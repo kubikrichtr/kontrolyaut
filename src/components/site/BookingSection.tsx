@@ -3,7 +3,7 @@ import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Check, AlertCircle, ArrowRight, Loader2, MapPin, BatteryCharging } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -495,6 +495,17 @@ export function BookingForm({ vehicle, compact = false }: { vehicle?: BookingVeh
 }
 
 export function BookingSection() {
+  const hash = useRouterState({ select: (state) => state.location.hash });
+  const status = useRouterState({ select: (state) => state.status });
+  useEffect(() => {
+    if (hash !== "kontakt" || status !== "idle") return;
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById("kontakt");
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ behavior: "instant", block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [hash, status]);
   const { data: pricing } = useQuery({
     queryKey: ["pricing-settings"],
     queryFn: () => getPricingSettings(),
@@ -504,7 +515,6 @@ export function BookingSection() {
 
   return (
     <section
-      id="kontakt"
       className="relative overflow-hidden bg-gradient-to-br from-primary/10 via-background to-accent/40 py-16 sm:py-20 lg:py-24"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
@@ -534,7 +544,8 @@ export function BookingSection() {
           </ul>
         </div>
 
-        <div className="mt-12 rounded-3xl border border-border/60 bg-card p-6 text-card-foreground shadow-xl shadow-primary/5 sm:p-10">
+        <div id="kontakt" role="region" aria-label="Objednávkový formulář" tabIndex={-1} className="mt-12 rounded-3xl border border-border/60 bg-card p-6 text-card-foreground shadow-xl shadow-primary/5 focus-visible:outline-2 focus-visible:outline-primary sm:p-10">
+          <p className="mb-4 text-sm font-semibold">Kontrola vozu od {czk(basePrice)} Kč včetně DPH + doprava</p>
           <BookingForm />
         </div>
 

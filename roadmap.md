@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Sjednocené přechody přímo k objednávkovému formuláři bez překrytí hlavičkou, opakované kliknutí zachovává rozepsané údaje; mobilní menu uvolní posouvání a spodní lišta se skryje u formuláře. Ověřeno 36 kontrolami na telefonu 390 × 844 a počítači 1280 × 1800 včetně dotykového ovládání a klávesnice: úvod, menu, patička, podstránky, skutečný blogový článek, AI výsledek s testovací odpovědí, přímý odkaz/obnovení/návrat a skutečné karty i porovnání Srovnávače. Všech 163 testů prošlo; odeslání poptávky do CARS-EU nebylo měněno ani testováno. Ostrý web čeká na publikování.
+
 - [x] Mobilní Srovnávač: kompaktní úvod a rozbalovací statistiky/filtry, posuvné doporučené vozy, štíhlá lišta porovnání bez obecného plovoucího tlačítka. Ověřeno šest scénářů na telefonu 390 × 844 a počítači 1280 × 1800; hledání na y=371, lišta 69 bodů.
 - [x] Objednávka: předvyplnit lokalitu inzerátu bez hádání obce/PSČ, uvést cenu u akce a schovat nepovinná pole na telefonu. Ověřeno skutečné předvyplnění Hradce Králové a PSČ, rozbalení a odkaz vozu bez odeslání; cena vybrané obce a ruční změna PSČ pokryty testy.
 

@@ -1,3 +1,4 @@
+import { BookingLink } from "@/components/site/BookingLink";
 import { createFileRoute } from "@tanstack/react-router";
 import { ShieldCheck, CheckCircle2, Phone } from "lucide-react";
 import lukasAsset from "@/assets/lukas-doubek.webp.asset.json";
@@ -115,9 +116,9 @@ function AboutMePage() {
             společně najdeme vůz, který perfektně sedne vašim potřebám i rozpočtu.
           </p>
           <div className="mt-8 flex flex-wrap gap-4">
-            <a href="/#kontakt" className="btn-primary">
+            <BookingLink className="btn-primary">
               Objednat kontrolu
-            </a>
+            </BookingLink>
             <a
               href="tel:+420737008532"
               className="inline-flex items-center justify-center gap-2 rounded-full border-2 border-primary px-6 py-3 text-sm font-semibold text-primary hover:bg-primary hover:text-primary-foreground transition"

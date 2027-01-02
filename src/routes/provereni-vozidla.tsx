@@ -1,3 +1,4 @@
+import { BookingLink } from "@/components/site/BookingLink";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ShieldCheck, CheckCircle2, Search, Gauge, Wrench, FileCheck, Phone, Car } from "lucide-react";
 import heroWorkshop from "@/assets/hero-workshop.png.asset.json";
@@ -118,9 +119,9 @@ function ProvereniVozidlaPage() {
               Ušetřím vám čas, nervy a hlavně peníze — typické skryté závady odhalíme ještě před zaplacením zálohy.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <a href="/#kontakt" className="btn-primary shadow-lg">
+              <BookingLink className="btn-primary shadow-lg">
                 Objednat kontrolu
-              </a>
+              </BookingLink>
               <a href="tel:+420737008532" className="btn-outline shadow-sm bg-background/90 backdrop-blur-sm inline-flex items-center gap-2">
                 <Phone className="h-4 w-4" />
                 +420 737 008 532
@@ -213,9 +214,9 @@ function ProvereniVozidlaPage() {
             Napište mi termín a místo kontroly. Ozvu se zpět s potvrzením a předběžnou cenou dopravy.
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <a href="/#kontakt" className="btn-primary">
+            <BookingLink className="btn-primary">
               Objednat prověření vozidla
-            </a>
+            </BookingLink>
             <a href="tel:+420737008532" className="btn-outline inline-flex items-center gap-2">
               <Phone className="h-4 w-4" />
               +420 737 008 532
